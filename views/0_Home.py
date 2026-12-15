@@ -5,10 +5,11 @@ table, and links into each section.
 """
 
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
 from data import calculate_changes, load_saved_data
-from style import MUTED, NAVY, apply_style
+from style import CHART_CONFIG, CHART_LAYOUT, MUTED, NAVY, RED, apply_style
 
 st.set_page_config(page_title="Market & Credit Pulse", layout="wide")
 apply_style()
@@ -211,6 +212,49 @@ with lead:
         st.markdown(
             f'<div class="kicker">This week</div><div class="headline">{headline}</div>'
             f'<div class="dek">{dek}</div><div class="story"><p>{stocks_p}</p><p>{rates_p}</p><p>{credit_p}</p></div>',
+            unsafe_allow_html=True,
+        )
+
+        # Chart of the week: stocks vs. credit over the last year. The spread
+        # axis is flipped so that when credit gets riskier (spreads widen) the
+        # red line falls, the same direction as falling stock prices.
+        start = week_end - pd.DateOffset(years=1)
+        spx = prices["^GSPC"].dropna()
+        spx = spx[spx.index >= start]
+        hy_line = fred["BAMLH0A0HYM2"].dropna()
+        hy_line = hy_line[hy_line.index >= start]
+
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(
+            x=spx.index, y=spx, name="S&P 500 (left)", line=dict(color=INK, width=1.8),
+            hovertemplate="%{x|%b %d, %Y}<br>S&P 500: %{y:,.0f}<extra></extra>",
+        ))
+        fig.add_trace(go.Scatter(
+            x=hy_line.index, y=hy_line, name="High-yield spread, % (right, inverted)", yaxis="y2",
+            line=dict(color=RED, width=1.6),
+            hovertemplate="%{x|%b %d, %Y}<br>HY spread: %{y:.2f}%<extra></extra>",
+        ))
+        fig.update_layout(
+            **{**CHART_LAYOUT, "margin": dict(l=0, r=0, t=30, b=0)},
+            height=300,
+            hovermode="x unified",
+            showlegend=True,
+            legend=dict(orientation="h", x=0, y=1.12, font=dict(size=11), bgcolor="rgba(0,0,0,0)"),
+            xaxis=dict(showgrid=False, fixedrange=True, linecolor=INK, ticks="outside", tickformat="%b '%y"),
+            yaxis=dict(gridcolor=RULE, fixedrange=True, tickformat=",.0f", zeroline=False),
+            yaxis2=dict(overlaying="y", side="right", autorange="reversed", showgrid=False, fixedrange=True,
+                        tickformat=".1f", ticksuffix="%", nticks=5, zeroline=False, tickfont=dict(color=RED)),
+        )
+        st.markdown(
+            '<div class="rule-head" style="margin-top:22px">Chart of the week '
+            '<span style="font-weight:400;color:#5b6573">&nbsp;Stocks vs. credit, past 12 months</span></div>',
+            unsafe_allow_html=True,
+        )
+        st.plotly_chart(fig, config=CHART_CONFIG, width="stretch")
+        st.markdown(
+            '<div class="asof">The spread axis is flipped, so both lines fall when investors get more worried. '
+            "When the red line drops faster than stocks, the bond market is pricing in more risk than the "
+            "stock market. Sources: Yahoo Finance, ICE BofA via FRED.</div>",
             unsafe_allow_html=True,
         )
 with side:
