@@ -42,7 +42,7 @@ def series(name: str) -> pd.Series:
 
 st.title("Rates & Credit")
 st.markdown(
-    f'<div class="week-ending">Week ending {latest_date:%B} {latest_date.day}, {latest_date.year}</div>',
+    f'<div class="week-ending">Past week through {latest_date:%B} {latest_date.day}, {latest_date.year}</div>',
     unsafe_allow_html=True,
 )
 
@@ -54,6 +54,7 @@ section("Rates and spreads, past week")
 CARDS = [
     # (FRED id, label, delta color)
     # Yields moving up or down isn't simply good or bad, so they're shown in gray.
+    ("DFF", "Fed Funds Rate", "off"),
     ("DGS2", "2-Year Yield", "off"),
     ("DGS10", "10-Year Yield", "off"),
     ("T10Y2Y", "Yield Curve (10y−2y)", "off"),
@@ -74,6 +75,24 @@ for column, (code, label, delta_color) in zip(cards, CARDS):
         delta=None if pd.isna(weekly) else f"{weekly:+.2f} pp w/w",
         delta_color=delta_color,
     )
+
+# The Fed's target range, and when it last moved.
+upper, lower = series("DFEDTARU"), series("DFEDTARL")
+if not upper.empty and not lower.empty:
+    moves = upper[upper.diff().fillna(0) != 0]
+    note = (
+        f"The Fed's target range for the federal funds rate is <b>{lower.iloc[-1]:.2f}% to {upper.iloc[-1]:.2f}%</b>."
+    )
+    if not moves.empty:
+        last_move = moves.index[-1]
+        step = upper.loc[last_move] - upper[upper.index < last_move].iloc[-1]
+        verb = "raised" if step > 0 else "cut"
+        note += (
+            f" It was last {verb} by {abs(step) * 100:.0f} basis points on "
+            f"{last_move:%B} {last_move.day}, {last_move.year}."
+        )
+    note += " The Fed Funds Rate card shows the effective rate banks actually paid overnight."
+    st.markdown(f'<p style="font-size:0.9rem;color:#5b6573;margin:10px 0 0 0">{note}</p>', unsafe_allow_html=True)
 
 # --------------------------------------------------------------------------
 # 2. Credit spreads, last 2 years
@@ -272,7 +291,7 @@ else:
 
 st.markdown(
     f'<p class="source-note">Source: Federal Reserve Bank of St. Louis (FRED); ICE BofA option-adjusted '
-    f"spreads; Federal Reserve Senior Loan Officer Survey; ETF prices from Yahoo Finance. Data as of "
+    f"spreads; Federal Reserve (fed funds rate and target range, Senior Loan Officer Survey); ETF prices from Yahoo Finance. Data as of "
     f"{latest_date:%Y-%m-%d}. Weekly change is in percentage points (pp). Not investment advice.</p>",
     unsafe_allow_html=True,
 )

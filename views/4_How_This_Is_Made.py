@@ -85,6 +85,7 @@ whether a number really said what I wrote. Every figure on this site traces back
 |---|---|---|
 | Stock indexes, sector ETFs, oil, gold, the dollar, bond and bank ETFs | Yahoo Finance, via the `yfinance` library | Daily dividend-adjusted closes |
 | Treasury yields (2-year, 10-year) and the yield curve | FRED, Federal Reserve Bank of St. Louis | Daily |
+| Fed funds rate (effective) and the Fed's target range | Federal Reserve, via FRED | Daily |
 | Investment-grade and high-yield credit spreads | ICE BofA option-adjusted spreads, via FRED | Daily |
 | Bank lending standards | Federal Reserve Senior Loan Officer Survey, via FRED | Quarterly |
 | Sector news | Yahoo Finance headlines | Past 7 days, refreshed once a day |
@@ -97,8 +98,11 @@ whether a number really said what I wrote. Every figure on this site traces back
 - **Sector news and summaries** refresh once a day. Each article is summarized by Claude Haiku from its
   text, for college students, only once, and AI use is capped at 10 cents a day. If the cap is hit,
   the site shows Yahoo's own blurbs instead.
-- **The markets pages** (Home, Equities, Rates & Credit) show the most recent data download, so they
-  move day to day. **The commentary** is weekly and always covers a Friday-to-Friday week, with charts
+- **Dates.** Stocks are dated by the S&P 500's last completed close. Before the 4pm ET close, the site
+  shows the previous day's close, never a half-finished day. Rates and credit carry their own date,
+  because FRED data often runs a day behind stocks.
+- **The markets pages** (Home, Equities, Rates & Credit) refresh every 6 hours and after each close, so
+  they move day to day. **The commentary** is weekly and always covers a Friday-to-Friday week, with charts
   drawn from the data as it stood that Friday.
 
 ## Built with

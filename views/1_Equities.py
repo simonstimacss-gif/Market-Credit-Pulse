@@ -8,7 +8,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 import yfinance as yf
 
-from data import calculate_changes, load_saved_data
+from data import calculate_changes, load_saved_data, stock_date
 from summaries import summarize_stories
 
 st.set_page_config(page_title="Equities | Market & Credit Pulse", page_icon="📈", layout="wide")
@@ -156,7 +156,7 @@ if prices.empty:
     st.stop()
 
 changes = calculate_changes(prices, "percent")
-week_ending = prices.index.max()
+week_ending = stock_date(prices)  # the S&P 500's last completed close
 
 INDEXES = ["^GSPC", "^IXIC", "^DJI", "^RUT"]
 SHORT_NAMES = {
@@ -311,7 +311,7 @@ def get_ai_summaries(story_tuples: tuple, asset_name: str) -> tuple[dict, str | 
 
 st.title("Equities")
 st.markdown(
-    f'<div class="week-ending">Week ending {week_ending:%B} {week_ending.day}, {week_ending.year}</div>',
+    f'<div class="week-ending">Past week through {week_ending:%B} {week_ending.day}, {week_ending.year}</div>',
     unsafe_allow_html=True,
 )
 

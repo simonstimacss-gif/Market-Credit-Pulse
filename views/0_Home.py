@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data import calculate_changes, load_saved_data
+from data import calculate_changes, load_saved_data, stock_date
 from style import CHART_CONFIG, CHART_LAYOUT, GREEN, MUTED, NAVY, RED, apply_style
 
 st.set_page_config(page_title="Market & Credit Pulse", layout="wide")
@@ -103,8 +103,17 @@ def pct_word(value: float) -> str:
     return "rose" if value >= 0 else "fell"
 
 
-week_end = max(prices.dropna(how="all").index.max(), fred[["DGS10"]].dropna().index.max())
-week_label = f"{week_end:%B} {week_end.day}, {week_end.year}"
+def long_date(day: pd.Timestamp) -> str:
+    return f"{day:%B} {day.day}, {day.year}"
+
+
+# Stocks: the S&P 500's last completed close (today's row only appears after
+# the 4pm ET close). Rates and credit: the latest FRED reading, which can be a
+# day behind or ahead of stocks, so it gets its own date.
+week_end = stock_date(prices)
+week_label = long_date(week_end)
+rates_date = fred[["DGS2", "DGS10", "BAMLC0A0CM", "BAMLH0A0HYM2"]].dropna(how="all").index.max()
+rates_label = long_date(rates_date)
 
 # --------------------------------------------------------------------------
 # Numbers used in the write-up
@@ -119,6 +128,8 @@ ten, ten_w = latest(fred_chg, "DGS10"), weekly(fred_chg, "DGS10")
 two_w = weekly(fred_chg, "DGS2")
 curve = latest(fred_chg, "T10Y2Y")
 hy, hy_w = latest(fred_chg, "BAMLH0A0HYM2"), weekly(fred_chg, "BAMLH0A0HYM2")
+fed_hi, fed_lo = latest(fred_chg, "DFEDTARU"), latest(fred_chg, "DFEDTARL")
+fed_eff = latest(fred_chg, "DFF")
 ig, ig_w = latest(fred_chg, "BAMLC0A0CM"), weekly(fred_chg, "BAMLC0A0CM")
 
 hy_hist = fred["BAMLH0A0HYM2"].dropna()
@@ -131,8 +142,10 @@ stress = "low" if pctile < 25 else ("normal" if pctile <= 75 else "elevated")
 # --------------------------------------------------------------------------
 
 st.markdown(
-    f'<div class="mast"><span>Week ending {week_label}</span>'
-    "<span>Weekly recap of stocks, rates and credit</span></div>",
+    f'<div class="mast"><span>Past week through {week_label}</span>'
+    "<span>Weekly recap of stocks, rates and credit</span></div>"
+    f'<div class="asof" style="margin:-10px 0 16px 0">Stocks as of the {week_end:%B} {week_end.day} close. '
+    f"Rates and credit as of {rates_date:%B} {rates_date.day}.</div>",
     unsafe_allow_html=True,
 )
 
@@ -154,8 +167,11 @@ if best and worst:
         f" {best} held up best ({sector_moves[best]:+.1f}%), and {worst} was the weakest sector "
         f"({sector_moves[worst]:+.1f}%)."
     )
+fed_sentence = ""
+if fed_hi is not None and fed_lo is not None:
+    fed_sentence = f" The Fed's target range for its policy rate is {fed_lo:.2f}% to {fed_hi:.2f}%."
 rates_p = (
-    f"<b>Rates.</b> The 2-year yield moved {two_w:+.2f} pp and the 10-year {ten_w:+.2f} pp. "
+    f"<b>Rates.</b>{fed_sentence} The 2-year yield moved {two_w:+.2f} pp and the 10-year {ten_w:+.2f} pp. "
     + (
         f"The curve (10-year minus 2-year) is {curve:+.2f} pp, still upward sloping after the 2022–24 inversion."
         if curve >= 0
@@ -175,6 +191,7 @@ ROWS = [
     ("Russell 2000", ("p", "^RUT", "{:,.0f}", "pct")),
     ("VIX", ("p", "^VIX", "{:.2f}", "pct_inverse")),
     ("Rates", None),
+    ("Fed funds (effective)", ("f", "DFF", "{:.2f}%", "pp")),
     ("2-yr Treasury", ("f", "DGS2", "{:.2f}%", "pp")),
     ("10-yr Treasury", ("f", "DGS10", "{:.2f}%", "pp")),
     ("Credit spreads", None),
@@ -264,7 +281,8 @@ with side:
     st.markdown(
         '<div class="rule-head">Markets &nbsp;<span style="font-weight:400;color:#5b6573">1-week change</span></div>'
         f'<table class="mkt">{"".join(rows_html)}</table>'
-        f'<div class="asof">Yields and spreads change in percentage points. As of {week_label}.</div>',
+        f'<div class="asof">Yields and spreads change in percentage points. Stocks as of the {week_end:%B} {week_end.day} close; '
+        f'rates and credit as of {rates_date:%B} {rates_date.day}.</div>',
         unsafe_allow_html=True,
     )
 

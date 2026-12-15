@@ -24,7 +24,10 @@ import os
 import threading
 import time
 import tomllib
+from datetime import datetime, timedelta
+from datetime import time as clock_time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import yfinance as yf
@@ -42,6 +45,13 @@ SECRETS_FILE = PROJECT_DIR / ".streamlit" / "secrets.toml"
 
 YEARS_OF_HISTORY = 5
 REFRESH_AFTER_HOURS = 6  # re-download when the saved data is older than this
+
+# U.S. stocks close at 4pm New York time. Before then, today's prices are
+# still moving, so today's row is left out and the last full close is used.
+MARKET_TZ = ZoneInfo("America/New_York")
+MARKET_CLOSE = clock_time(16, 0)
+# Download again after this time on weekdays, to pick up the new close.
+AFTER_CLOSE_REFRESH = clock_time(16, 30)
 
 # Yahoo Finance tickers and a plain-English name for each.
 TICKERS = {
@@ -79,6 +89,9 @@ FRED_SERIES = {
     "BAMLC0A0CM": "Investment-grade corporate spread (OAS)",
     "BAMLH0A0HYM2": "High-yield corporate spread (OAS)",
     "DRTSCILM": "Banks tightening C&I loan standards, net % (quarterly)",
+    "DFF": "Federal funds rate (effective)",
+    "DFEDTARU": "Fed funds target range, upper limit",
+    "DFEDTARL": "Fed funds target range, lower limit",
 }
 
 
@@ -130,7 +143,36 @@ def download_prices(tickers: list[str], years: int = YEARS_OF_HISTORY) -> tuple[
     prices = pd.DataFrame(columns)
     prices.index = pd.to_datetime(prices.index).tz_localize(None)
     prices.index.name = "Date"
-    return prices.sort_index(), failed
+    return completed_days_only(prices.sort_index()), failed
+
+
+def completed_days_only(prices: pd.DataFrame) -> pd.DataFrame:
+    """
+    Drop today's row until the 4pm New York close (and any future-dated row),
+    so a half-finished trading day is never shown as a close.
+    """
+    now = datetime.now(MARKET_TZ)
+    today = pd.Timestamp(now.date())
+    last_complete = today if now.time() >= MARKET_CLOSE else today - pd.Timedelta(days=1)
+    return prices[prices.index <= last_complete]
+
+
+def stock_date(prices: pd.DataFrame) -> pd.Timestamp:
+    """The date of the S&P 500's last completed close: the as-of date for stocks."""
+    if "^GSPC" in prices:
+        return prices["^GSPC"].dropna().index.max()
+    return prices.dropna(how="all").index.max()
+
+
+def last_after_close_mark() -> datetime:
+    """The most recent weekday 4:30pm in New York, by which the day's close is in."""
+    moment = datetime.now(MARKET_TZ)
+    mark = moment.replace(hour=AFTER_CLOSE_REFRESH.hour, minute=AFTER_CLOSE_REFRESH.minute, second=0, microsecond=0)
+    if mark > moment:
+        mark -= timedelta(days=1)
+    while mark.weekday() >= 5:  # Saturday or Sunday
+        mark -= timedelta(days=1)
+    return mark
 
 
 def download_fred(series_ids: list[str], api_key: str | None, years: int = YEARS_OF_HISTORY) -> tuple[pd.DataFrame, list[str]]:
@@ -275,9 +317,10 @@ def ensure_fresh_data() -> None:
     Make sure the saved data exists and is recent.
 
     - No saved files (a fresh server): download now, so the page has data.
-    - Files older than REFRESH_AFTER_HOURS: refresh in the background, so
-      visitors see the current data right away and the new data on the
-      next load.
+    - Files older than REFRESH_AFTER_HOURS, or saved before the latest
+      weekday 4:30pm New York time (so the new close is missing): refresh in
+      the background, so visitors see the current data right away and the
+      new data on the next load.
     Failed attempts wait 30 minutes before trying again.
     """
     if not PRICES_CSV.exists():
@@ -289,7 +332,8 @@ def ensure_fresh_data() -> None:
                     print(f"  ! data download failed ({error})")
         return
     files = [f for f in (PRICES_CSV, FRED_CSV) if f.exists()]
-    stale = len(files) < 2 or max(_hours_old(f) for f in files) > REFRESH_AFTER_HOURS
+    missed_close = PRICES_CSV.stat().st_mtime < last_after_close_mark().timestamp()
+    stale = len(files) < 2 or missed_close or max(_hours_old(f) for f in files) > REFRESH_AFTER_HOURS
     if stale and time.time() - _last_attempt > 30 * 60:
         threading.Thread(target=_download_if_due, daemon=True).start()
 
@@ -302,6 +346,8 @@ def load_saved_data(refresh: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
     if refresh:
         ensure_fresh_data()
     prices = pd.read_csv(PRICES_CSV, index_col="Date", parse_dates=True) if PRICES_CSV.exists() else pd.DataFrame()
+    if not prices.empty:
+        prices = completed_days_only(prices)  # in case the file was saved mid-session
     fred = pd.read_csv(FRED_CSV, index_col="Date", parse_dates=True) if FRED_CSV.exists() else pd.DataFrame()
     return prices, fred
 
