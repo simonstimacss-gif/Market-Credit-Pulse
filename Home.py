@@ -1,20 +1,82 @@
+"""
+The site's front door. Run the site with:  streamlit run Home.py
+
+This file sets up what every page shares: the logo, the navigation bar
+across the top, and the footer. The pages themselves live in views/.
+"""
+
+from datetime import date
+
 import streamlit as st
 
-st.set_page_config(page_title="Market & Credit Pulse", page_icon="📈", layout="wide")
+st.set_page_config(
+    page_title="Market & Credit Pulse",
+    page_icon="assets/icon.svg",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
 
-st.title("Market & Credit Pulse")
-st.caption("A weekly recap of stocks, interest rates, and credit markets, with my own commentary.")
+st.logo("assets/logo.svg", size="large")
 
-st.subheader("This week at a glance")
-st.info("Coming soon: headline numbers for stocks, rates, and credit spreads.")
-
+# Site-wide look: top bar with a navy line under it, and the footer.
 st.markdown(
     """
-    Use the menu on the left to explore:
+    <style>
+    header[data-testid="stHeader"] {
+        border-bottom: 3px solid #1f4e79;
+        background: #ffffff;
+    }
+    /* Navigation links in the top bar */
+    header[data-testid="stHeader"] a[data-testid="stTopNavLink"] span,
+    header[data-testid="stHeader"] [data-testid="stTopNavLink"] span {
+        font-weight: 600;
+        letter-spacing: 0.01em;
+    }
+    [data-testid="stHeaderLogo"] { height: 2.3rem !important; width: auto !important; max-width: none !important; }
+    [data-testid="stHeaderLogoContainer"], [data-testid="stHeaderLogoContainer"] > div {
+        width: auto !important; max-width: none !important; overflow: visible !important;
+    }
+    [data-testid="stHeaderLogoContainer"] { margin-right: 1.6rem !important; flex-shrink: 0 !important; }
+    .block-container { padding-top: 5rem; }
 
-    - **Equities**: how the major stock indexes moved this week
-    - **Rates & Credit**: Treasury yields and corporate credit spreads
-    - **Commentary**: my take on what happened and why it matters
-    - **How This Is Made**: data sources and methods
-    """
+    .site-footer {
+        margin-top: 56px;
+        padding: 22px 0 6px 0;
+        border-top: 1px solid #e6e9ef;
+        font-size: 0.8rem;
+        color: #7a8494;
+        line-height: 1.6;
+    }
+    .site-footer b { color: #2b2f36; }
+    .site-footer .cols { display: flex; flex-wrap: wrap; gap: 8px 36px; justify-content: space-between; }
+    @media (max-width: 640px) {
+        .block-container { padding-top: 4.2rem !important; }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+pages = [
+    st.Page("views/0_Home.py", title="Home", url_path="front", default=True),
+    st.Page("views/1_Equities.py", title="Equities", url_path="Equities"),
+    st.Page("views/2_Rates_&_Credit.py", title="Rates & Credit", url_path="Rates_&_Credit"),
+    st.Page("views/3_Commentary.py", title="Commentary", url_path="Commentary"),
+    st.Page("views/4_How_This_Is_Made.py", title="How This Is Made", url_path="How_This_Is_Made"),
+]
+
+page = st.navigation(pages, position="top")
+page.run()
+
+st.markdown(
+    f"""
+    <div class="site-footer">
+      <div class="cols">
+        <div><b>Market &amp; Credit Pulse</b><br>A weekly recap of stocks, rates and credit, written by a finance student.</div>
+        <div>Data: Yahoo Finance and the Federal Reserve Bank of St. Louis (FRED).<br>
+        Not investment advice. &copy; {date.today().year} Market &amp; Credit Pulse.</div>
+      </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )

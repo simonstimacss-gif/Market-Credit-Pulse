@@ -58,12 +58,16 @@ Built with Python and Streamlit.
 
 ```
 market-credit-pulse/
-├── Home.py                      # Home page (the app's entry point)
-├── pages/                       # Every file here becomes a page in the sidebar
+├── Home.py                      # Entry point: logo, top navigation bar, footer
+├── views/                       # The site's pages (listed in the top bar by Home.py)
+│   ├── 0_Home.py                # Front page
 │   ├── 1_Equities.py
 │   ├── 2_Rates_&_Credit.py
 │   ├── 3_Commentary.py
 │   └── 4_How_This_Is_Made.py
+├── assets/                      # Logo
+├── data.py                      # Downloads market data
+├── style.py                     # Shared colors and styles
 ├── .streamlit/
 │   ├── config.toml              # Theme and server settings
 │   ├── secrets.toml             # Your FRED key (private, git-ignored)
