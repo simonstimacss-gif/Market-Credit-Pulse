@@ -471,7 +471,9 @@ if selected_sector:
         if ai_summaries:
             note += " AI summaries are written by Claude from each article and may contain mistakes."
         st.markdown(f'<p class="source-note">{note}</p>', unsafe_allow_html=True)
-        if ai_error and ai_error != "no_key":
+        if ai_error == "budget":
+            st.caption("Today's AI summary budget is used up, so new stories show Yahoo's blurb until tomorrow.")
+        elif ai_error and ai_error != "no_key":
             st.caption(f"⚠️ {ai_error}")
 
     components.html(

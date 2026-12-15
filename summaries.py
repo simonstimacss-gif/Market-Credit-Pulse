@@ -17,6 +17,7 @@ If there is no key, the page simply shows Yahoo's own one-line blurb instead.
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 import os
 import re
 import tomllib
@@ -32,15 +33,27 @@ PROJECT_DIR = Path(__file__).resolve().parent
 SECRETS_FILE = PROJECT_DIR / ".streamlit" / "secrets.toml"
 CACHE_FILE = PROJECT_DIR / "data" / "summaries.json"
 
-MODEL = "claude-opus-5-5"
-MAX_ARTICLE_CHARS = 6000  # enough for the gist, keeps each request cheap
+# Claude Haiku 5.5: the low-cost model, about 40x cheaper than Opus and plenty
+# good for short news summaries. Prices in US dollars per 1 million tokens.
+MODEL = "claude-haiku-5-5"
+PRICE_PER_M_INPUT = 0.10
+PRICE_PER_M_OUTPUT = 0.50
+
+# Hard daily spending cap. Once today's AI spend reaches this, the site stops
+# asking Claude and shows Yahoo's own blurbs until tomorrow (UTC).
+DAILY_BUDGET_USD = 0.10
+
+MAX_ARTICLE_CHARS = 4000  # enough for the gist, keeps each request cheap
+MAX_OUTPUT_TOKENS = 3000  # 8 summaries + takeaways need ~1,500
+SPEND_FILE = PROJECT_DIR / "data" / "ai_spend.json"
 
 SYSTEM_PROMPT = """You write news summaries for "Market & Credit Pulse", a weekly markets \
 website by a finance student. Readers are college students who know basic finance terms \
 (stocks, bonds, interest rates, inflation) but not trader jargon.
 
-For each article, write a summary of 2-3 short sentences (under 60 words) that says what \
-happened and why it matters for that market. Explain any jargon in plain words. Stay \
+For each article, write a summary of 2-3 short, complete sentences (about 40-60 words) that \
+says what happened and why it matters for that sector. Pick the most important facts rather \
+than squeezing everything in, and always finish the last sentence. Explain any jargon in plain words. Stay \
 neutral and factual: report what the article says, do not give investment advice or your \
 own predictions. If the article text is missing or cut off, summarize from the headline \
 and blurb, do not invent numbers or quotes, and do not mention that the text was \
@@ -144,6 +157,53 @@ def _save_cache(cache: dict[str, dict]) -> None:
 # Summarizing
 # --------------------------------------------------------------------------
 
+# --------------------------------------------------------------------------
+# Daily spending cap
+# --------------------------------------------------------------------------
+
+def _today() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def spent_today() -> float:
+    """US dollars spent on AI summaries so far today (UTC)."""
+    try:
+        record = json.loads(SPEND_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return 0.0
+    return float(record.get(_today(), 0.0))
+
+
+def _record_spend(dollars: float) -> None:
+    try:
+        record = json.loads(SPEND_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        record = {}
+    today = _today()
+    record = {today: float(record.get(today, 0.0)) + dollars}  # keep only today
+    try:
+        SPEND_FILE.parent.mkdir(exist_ok=True)
+        SPEND_FILE.write_text(json.dumps(record), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _cost_of(usage) -> float:
+    """Exact cost of one request from the token counts the API returns."""
+    input_tokens = (
+        (usage.input_tokens or 0)
+        + (getattr(usage, "cache_creation_input_tokens", 0) or 0) * 1.25
+        + (getattr(usage, "cache_read_input_tokens", 0) or 0) * 0.1
+    )
+    return input_tokens * PRICE_PER_M_INPUT / 1e6 + (usage.output_tokens or 0) * PRICE_PER_M_OUTPUT / 1e6
+
+
+def _worst_case_cost(prompt: str) -> float:
+    """Upper bound before sending: ~4 characters per token, full output used."""
+    input_tokens = (len(prompt) + len(SYSTEM_PROMPT)) / 3  # generous estimate
+    return input_tokens * PRICE_PER_M_INPUT / 1e6 + MAX_OUTPUT_TOKENS * PRICE_PER_M_OUTPUT / 1e6
+
+
 class ArticleSummary(BaseModel):
     article_number: int
     summary: str
@@ -152,6 +212,10 @@ class ArticleSummary(BaseModel):
 
 class SummaryBatch(BaseModel):
     summaries: list[ArticleSummary]
+
+
+def _looks_complete(text: str) -> bool:
+    return text.strip().rstrip('"\u201d\')').endswith((".", "!", "?"))
 
 
 def summarize_stories(stories: list[dict], asset_name: str) -> tuple[dict[str, dict], str | None]:
@@ -190,15 +254,17 @@ def summarize_stories(stories: list[dict], asset_name: str) -> tuple[dict[str, d
         f"Write one summary and one key student takeaway per article, using its article number.\n\n" + "\n\n".join(blocks)
     )
 
+    # Never go over the daily budget, even by one request.
+    if spent_today() + _worst_case_cost(prompt) > DAILY_BUDGET_USD:
+        return results, "budget"
+
     client = anthropic.Anthropic(api_key=api_key)
     try:
-        response = client.beta.messages.parse(
+        response = client.messages.parse(
             model=MODEL,
-            max_tokens=8000,
+            max_tokens=MAX_OUTPUT_TOKENS,
             system=SYSTEM_PROMPT,
-            output_config={"effort": "low"},  # simple task: keep it fast and cheap
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",  # if a request is ever declined, retry on a fallback model
+            output_config={"effort": "medium"},  # a bit more care for quality; still ~0.3 cents a batch
             messages=[{"role": "user", "content": prompt}],
             output_format=SummaryBatch,
         )
@@ -211,12 +277,16 @@ def summarize_stories(stories: list[dict], asset_name: str) -> tuple[dict[str, d
     except anthropic.APIConnectionError:
         return results, "Couldn't reach the AI summary service. Check your internet connection."
 
-    if response.stop_reason == "refusal" or response.parsed_output is None:
+    _record_spend(_cost_of(response.usage))
+
+    if response.stop_reason in ("refusal", "max_tokens") or response.parsed_output is None:
         return results, "AI summaries weren't available for these articles."
 
     for item in response.parsed_output.summaries:
         if 1 <= item.article_number <= len(to_do):
             url = to_do[item.article_number - 1]["url"]
+            if not _looks_complete(item.summary) or not _looks_complete(item.takeaway):
+                continue  # don't save a cut-off sentence; it'll be retried next time
             cache[url] = {"summary": item.summary.strip(), "takeaway": item.takeaway.strip()}
             results[url] = cache[url]
     _save_cache(cache)
