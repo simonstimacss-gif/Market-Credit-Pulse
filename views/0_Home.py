@@ -1,14 +1,14 @@
 """
-Home page: a front page in the style of a research or ratings site.
-A banner with the week's date, a strip of key numbers, the week in brief
-(written from the data, no AI cost), and cards that lead to each section.
+Home page, laid out like the front page of a research note: a dated masthead
+line, a lead story written from the week's numbers (no AI cost), a market
+table, and links into each section.
 """
 
 import pandas as pd
 import streamlit as st
 
 from data import calculate_changes, load_saved_data
-from style import GREEN, GRID, MUTED, NAVY, RED, apply_style
+from style import MUTED, NAVY, apply_style
 
 st.set_page_config(page_title="Market & Credit Pulse", layout="wide")
 apply_style()
@@ -19,64 +19,47 @@ SECTORS = {
     "XLU": "Utilities", "XLB": "Materials", "XLRE": "Real Estate", "XLC": "Communication Services",
 }
 
+SERIF = 'Georgia, "Times New Roman", serif'
+INK = "#16191d"
+RULE = "#d6d8dc"
+
 st.markdown(
     f"""
     <style>
-    .hero {{
-        background: linear-gradient(120deg, #14304d 0%, {NAVY} 60%, #2a6496 100%);
-        color: #ffffff; border-radius: 10px; padding: 38px 40px 34px 40px; margin-bottom: 18px;
-    }}
-    .hero .eyebrow {{
-        font-size: 0.78rem; letter-spacing: 0.14em; text-transform: uppercase; color: #b9cde3; font-weight: 600;
-    }}
-    .hero h1 {{ color: #ffffff !important; font-size: 2.6rem !important; margin: 6px 0 8px 0; padding: 0; line-height: 1.15; }}
-    .hero p {{ color: #dbe6f2; font-size: 1.05rem; margin: 0; max-width: 680px; line-height: 1.5; }}
+    .mast {{ border-top: 2px solid {INK}; border-bottom: 1px solid {INK}; padding: 7px 0; margin: 4px 0 26px 0;
+             display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 20px;
+             font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: {INK}; }}
+    .kicker {{ font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: {NAVY}; font-weight: 700; }}
+    .headline {{ font-family: {SERIF}; font-size: 2.35rem; line-height: 1.15; font-weight: 700; color: {INK};
+                 margin: 6px 0 12px 0; letter-spacing: -0.01em; }}
+    .dek {{ font-family: {SERIF}; font-size: 1.15rem; line-height: 1.5; color: #3d434b; margin: 0 0 18px 0; }}
+    .story p {{ font-family: {SERIF}; font-size: 1.04rem; line-height: 1.65; color: {INK}; margin: 0 0 14px 0; }}
+    .story b {{ font-family: Source Sans Pro, Segoe UI, sans-serif; font-size: 0.82rem; letter-spacing: 0.06em;
+                text-transform: uppercase; margin-right: 4px; }}
+    .rule-head {{ font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700;
+                  color: {INK}; border-bottom: 2px solid {INK}; padding-bottom: 5px; margin: 0 0 2px 0; }}
 
-    .ticker {{
-        display: grid; grid-template-columns: repeat(8, 1fr); border: 1px solid {GRID};
-        border-radius: 8px; background: #ffffff; margin-bottom: 8px;
-    }}
-    .tick {{ padding: 12px 14px; border-right: 1px solid {GRID}; }}
-    .tick:last-child {{ border-right: none; }}
-    .tick .name {{ font-size: 0.7rem; color: {MUTED}; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }}
-    .tick .val {{ font-size: 1.12rem; font-weight: 600; color: #1d2430; font-variant-numeric: tabular-nums; margin-top: 2px; }}
-    .tick .chg {{ font-size: 0.8rem; font-variant-numeric: tabular-nums; }}
-    .tick .flat {{ color: {MUTED}; }}
-    .asof {{ font-size: 0.75rem; color: #7a8494; margin-bottom: 4px; }}
+    .mkt {{ width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; border: none !important; }}
+    .mkt td {{ padding: 7px 2px; border: none !important; border-bottom: 1px solid {RULE} !important; }}
+    .mkt td:nth-child(2), .mkt td:nth-child(3) {{ text-align: right; }}
+    .mkt td:first-child {{ color: {INK}; }}
+    .mkt tr.grp td {{ font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: {MUTED};
+                      padding-top: 14px; border-bottom: 1px solid {INK} !important; }}
+    .mkt .up {{ color: #1e7b34; }} .mkt .down {{ color: #b3261e; }} .mkt .flat {{ color: {MUTED}; }}
+    .asof {{ font-size: 0.74rem; color: {MUTED}; margin-top: 6px; }}
 
-    .brief {{ border-left: 3px solid {NAVY}; padding: 2px 0 2px 16px; margin: 0 0 14px 0; }}
-    .brief .tag {{ font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: {NAVY}; font-weight: 700; }}
-    .brief p {{ margin: 2px 0 0 0; color: #2b2f36; font-size: 0.98rem; line-height: 1.5; }}
+    div[class*="st-key-issue_"] {{ padding-top: 6px; }}
+    .headline, .dek, .story p, .issue-title {{ font-variant-numeric: lining-nums; }}
+    .issue-title {{ font-family: {SERIF}; font-size: 1.3rem; font-weight: 700; color: {INK}; margin: 4px 0 6px 0; }}
+    .issue-body {{ font-size: 0.92rem; line-height: 1.5; color: #3d434b; }}
+    div[class*="st-key-issue_"] a[data-testid="stPageLink-NavLink"] {{ padding-left: 0; }}
+    div[class*="st-key-issue_"] a[data-testid="stPageLink-NavLink"] p,
+    div[class*="st-key-lead"] a[data-testid="stPageLink-NavLink"] p {{ color: {NAVY}; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }}
 
-    .pill {{ display: inline-block; padding: 1px 9px; border-radius: 12px; font-size: 0.78rem; font-weight: 600; }}
-
-    /* Section cards */
-    div[class*="st-key-card_"] {{
-        background: #ffffff; border: 1px solid {GRID}; border-top: 3px solid {NAVY};
-        border-radius: 8px; padding: 18px 18px 8px 18px; height: 100%;
-    }}
-    .card-kicker {{ font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; color: {MUTED}; font-weight: 600; }}
-    .card-title {{ font-size: 1.2rem; font-weight: 700; color: #14304d; margin: 2px 0 6px 0; }}
-    .card-stat {{ font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; margin: 4px 0 0 0; }}
-    .card-stat-label {{ font-size: 0.78rem; color: {MUTED}; margin-bottom: 8px; }}
-    .card-body {{ font-size: 0.9rem; color: #4a5563; line-height: 1.45; min-height: 3.9em; }}
-    div[class*="st-key-card_"] a[data-testid="stPageLink-NavLink"] p {{ color: {NAVY}; font-weight: 600; }}
-
-    @media (max-width: 900px) {{
-        .ticker {{ grid-template-columns: repeat(4, 1fr); }}
-        .tick:nth-child(4) {{ border-right: none; }}
-        .tick:nth-child(-n+4) {{ border-bottom: 1px solid {GRID}; }}
-    }}
     @media (max-width: 640px) {{
-        .hero {{ padding: 26px 20px 24px 20px; border-radius: 8px; }}
-        .hero h1 {{ font-size: 1.9rem !important; }}
-        .hero p {{ font-size: 0.95rem; }}
-        .ticker {{ grid-template-columns: repeat(2, 1fr); }}
-        .tick {{ padding: 10px 12px; border-bottom: 1px solid {GRID}; }}
-        .tick:nth-child(4) {{ border-right: 1px solid {GRID}; }}
-        .tick:nth-child(even) {{ border-right: none; }}
-        .tick:nth-last-child(-n+2) {{ border-bottom: none; }}
-        .card-body {{ min-height: 0; }}
+        .headline {{ font-size: 1.75rem; }}
+        .dek {{ font-size: 1.02rem; }}
+        .mast span:last-child {{ display: none; }}
     }}
     </style>
     """,
@@ -96,9 +79,8 @@ prices, fred, price_chg, fred_chg = get_data()
 
 if prices.empty or fred.empty:
     st.markdown(
-        '<div class="hero"><div class="eyebrow">Weekly market &amp; credit recap</div>'
-        "<h1>Market &amp; Credit Pulse</h1><p>No data yet. Run <code>python data.py</code> in the project folder, "
-        "then refresh.</p></div>",
+        '<div class="headline">No data yet</div><p>Run <code>python data.py</code> in the project folder, '
+        "then refresh.</p>",
         unsafe_allow_html=True,
     )
     st.stop()
@@ -121,66 +103,7 @@ week_end = max(prices.dropna(how="all").index.max(), fred[["DGS10"]].dropna().in
 week_label = f"{week_end:%B} {week_end.day}, {week_end.year}"
 
 # --------------------------------------------------------------------------
-# Banner
-# --------------------------------------------------------------------------
-
-st.markdown(
-    f"""
-    <div class="hero">
-      <div class="eyebrow">Weekly recap &nbsp;·&nbsp; Week ending {week_label}</div>
-      <h1>Market &amp; Credit Pulse</h1>
-      <p>What moved in stocks, interest rates and credit markets this week, and why it matters,
-      explained in plain English by a finance student.</p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
-# --------------------------------------------------------------------------
-# Key numbers strip
-# --------------------------------------------------------------------------
-
-TICKS = [
-    # (label, table, key, value format, change kind)
-    ("S&P 500", "p", "^GSPC", "{:,.0f}", "pct"),
-    ("Nasdaq", "p", "^IXIC", "{:,.0f}", "pct"),
-    ("Dow Jones", "p", "^DJI", "{:,.0f}", "pct"),
-    ("VIX", "p", "^VIX", "{:.2f}", "pct_inverse"),
-    ("10-Yr Treasury", "f", "DGS10", "{:.2f}%", "pp"),
-    ("2-Yr Treasury", "f", "DGS2", "{:.2f}%", "pp"),
-    ("HY Spread", "f", "BAMLH0A0HYM2", "{:.2f}%", "pp_inverse"),
-    ("WTI Oil", "p", "CL=F", "${:,.2f}", "pct"),
-]
-
-cells = []
-for label, which, key, fmt, kind in TICKS:
-    table = price_chg if which == "p" else fred_chg
-    value, change = latest(table, key), weekly(table, key)
-    if value is None:
-        continue
-    if change is None or pd.isna(change):
-        chg_html = '<span class="flat">–</span>'
-    else:
-        up = change >= 0
-        if kind == "pp":  # yields: up or down isn't simply good or bad
-            color = MUTED
-        elif kind.endswith("inverse"):  # VIX and spreads: up means more stress
-            color = RED if up else GREEN
-        else:
-            color = GREEN if up else RED
-        text = f"{change:+.2f} pp" if kind.startswith("pp") else f"{change:+.2f}%"
-        arrow = "▲" if change >= 0 else "▼"
-        chg_html = f'<span class="chg" style="color:{color}">{arrow} {text}</span>'
-    cells.append(
-        f'<div class="tick"><div class="name">{label}</div>'
-        f'<div class="val">{fmt.format(value)}</div>{chg_html}</div>'
-    )
-
-st.markdown(f'<div class="ticker">{"".join(cells)}</div>', unsafe_allow_html=True)
-st.markdown(f'<div class="asof">Weekly change. Data as of {week_label}.</div>', unsafe_allow_html=True)
-
-# --------------------------------------------------------------------------
-# The week in brief (written from the numbers)
+# Numbers used in the write-up
 # --------------------------------------------------------------------------
 
 sp_w = weekly(price_chg, "^GSPC")
@@ -189,86 +112,134 @@ best = max(sector_moves, key=sector_moves.get) if sector_moves else None
 worst = min(sector_moves, key=sector_moves.get) if sector_moves else None
 
 ten, ten_w = latest(fred_chg, "DGS10"), weekly(fred_chg, "DGS10")
+two_w = weekly(fred_chg, "DGS2")
 curve = latest(fred_chg, "T10Y2Y")
 hy, hy_w = latest(fred_chg, "BAMLH0A0HYM2"), weekly(fred_chg, "BAMLH0A0HYM2")
-ig_w = weekly(fred_chg, "BAMLC0A0CM")
+ig, ig_w = latest(fred_chg, "BAMLC0A0CM"), weekly(fred_chg, "BAMLC0A0CM")
 
 hy_hist = fred["BAMLH0A0HYM2"].dropna()
 hy_hist = hy_hist[hy_hist.index >= hy_hist.index.max() - pd.DateOffset(years=5)]
 pctile = (hy_hist <= hy_hist.iloc[-1]).mean() * 100
-if pctile < 25:
-    stress, stress_color, stress_bg = "Low", GREEN, "#e8f3ea"
-elif pctile <= 75:
-    stress, stress_color, stress_bg = "Normal", "#8a5a00", "#fbf1dc"
-else:
-    stress, stress_color, stress_bg = "Elevated", RED, "#fbe9e9"
+stress = "low" if pctile < 25 else ("normal" if pctile <= 75 else "elevated")
 
-stocks_text = f"The S&P 500 {pct_word(sp_w)} {abs(sp_w):.1f}% this week."
+# --------------------------------------------------------------------------
+# Masthead line
+# --------------------------------------------------------------------------
+
+st.markdown(
+    f'<div class="mast"><span>Week ending {week_label}</span>'
+    "<span>Weekly recap of stocks, rates and credit</span></div>",
+    unsafe_allow_html=True,
+)
+
+# --------------------------------------------------------------------------
+# Lead story (left) and market table (right)
+# --------------------------------------------------------------------------
+
+stock_verb = "rise" if sp_w >= 0 else "fall"
+spread_verb = "widen" if hy_w > 0 else "tighten"
+headline = f"Stocks {stock_verb} {abs(sp_w):.1f}% as high-yield spreads {spread_verb} to {hy:.2f}%"
+dek = (
+    f"The 10-year Treasury yield {pct_word(ten_w)} to {ten:.2f}%, and credit stress is {stress}: "
+    f"the high-yield spread is wider than {pctile:.0f}% of days in the data we have."
+)
+
+stocks_p = f"<b>Stocks.</b> The S&amp;P 500 {pct_word(sp_w)} {abs(sp_w):.1f}% on the week."
 if best and worst:
-    stocks_text += (
-        f" {best} led the sectors ({sector_moves[best]:+.1f}%), while {worst} lagged ({sector_moves[worst]:+.1f}%)."
+    stocks_p += (
+        f" {best} held up best ({sector_moves[best]:+.1f}%), and {worst} was the weakest sector "
+        f"({sector_moves[worst]:+.1f}%)."
     )
-
-rates_text = (
-    f"The 10-year Treasury yield {pct_word(ten_w)} {abs(ten_w):.2f} percentage points to {ten:.2f}%. "
+rates_p = (
+    f"<b>Rates.</b> The 2-year yield moved {two_w:+.2f} pp and the 10-year {ten_w:+.2f} pp. "
     + (
-        f"The yield curve sits at {curve:+.2f} pp, so long-term rates are still above short-term ones."
+        f"The curve (10-year minus 2-year) is {curve:+.2f} pp, still upward sloping after the 2022–24 inversion."
         if curve >= 0
-        else f"The yield curve is inverted at {curve:+.2f} pp, meaning short-term rates are above long-term ones."
+        else f"The curve is inverted at {curve:+.2f} pp."
     )
 )
-
-spread_dir = "widened" if hy_w > 0 else "tightened"
-credit_text = (
-    f"High-yield spreads {spread_dir} {abs(hy_w):.2f} pp to {hy:.2f}%, and investment-grade spreads moved "
-    f"{ig_w:+.2f} pp. Credit stress reads "
-    f'<span class="pill" style="color:{stress_color};background:{stress_bg}">{stress}</span> '
-    f"(HY spread at the {pctile:.0f}th percentile of its recent history)."
+credit_p = (
+    f"<b>Credit.</b> Investment-grade spreads moved {ig_w:+.2f} pp to {ig:.2f}% and high-yield "
+    f"{hy_w:+.2f} pp to {hy:.2f}%. When spreads widen, lenders are asking for more pay to take on default risk."
 )
 
-section_html = '<div class="section-title">The week in brief</div>'
-brief_html = "".join(
-    f'<div class="brief"><div class="tag">{tag}</div><p>{text}</p></div>'
-    for tag, text in [("Stocks", stocks_text), ("Rates", rates_text), ("Credit", credit_text)]
-)
-st.markdown(section_html + brief_html, unsafe_allow_html=True)
-
-# --------------------------------------------------------------------------
-# Section cards
-# --------------------------------------------------------------------------
-
-st.markdown('<div class="section-title">Explore this week\'s research</div>', unsafe_allow_html=True)
-
-CARDS = [
-    (
-        "card_eq", "Markets", "Equities",
-        f'<span style="color:{GREEN if sp_w >= 0 else RED}">{sp_w:+.2f}%</span>', "S&P 500, week",
-        "Index and sector performance, the week's top news by sector, and AI summaries for students.",
-        "views/1_Equities.py", "Read the equities recap",
-    ),
-    (
-        "card_rc", "Fixed income", "Rates & Credit",
-        f'<span style="color:{stress_color}">{stress}</span>', "Credit stress gauge",
-        "Treasury yields, the yield curve, corporate credit spreads, bank stocks and lending standards.",
-        "views/2_Rates_&_Credit.py", "Read the rates & credit recap",
-    ),
-    (
-        "card_cm", "Analysis", "Commentary",
-        '<span style="color:#14304d">Weekly</span>', "My take on the numbers",
-        "What happened, why it matters, and what I'm watching next week.",
-        "views/3_Commentary.py", "Read the commentary",
-    ),
+ROWS = [
+    ("Equities", None),
+    ("S&P 500", ("p", "^GSPC", "{:,.0f}", "pct")),
+    ("Nasdaq", ("p", "^IXIC", "{:,.0f}", "pct")),
+    ("Dow Jones", ("p", "^DJI", "{:,.0f}", "pct")),
+    ("Russell 2000", ("p", "^RUT", "{:,.0f}", "pct")),
+    ("VIX", ("p", "^VIX", "{:.2f}", "pct_inverse")),
+    ("Rates", None),
+    ("2-yr Treasury", ("f", "DGS2", "{:.2f}%", "pp")),
+    ("10-yr Treasury", ("f", "DGS10", "{:.2f}%", "pp")),
+    ("Credit spreads", None),
+    ("Investment grade", ("f", "BAMLC0A0CM", "{:.2f}%", "pp_inverse")),
+    ("High yield", ("f", "BAMLH0A0HYM2", "{:.2f}%", "pp_inverse")),
+    ("Commodities", None),
+    ("WTI crude", ("p", "CL=F", "${:,.2f}", "pct")),
+    ("Gold", ("p", "GC=F", "${:,.0f}", "pct")),
 ]
 
-cols = st.columns(len(CARDS), gap="medium")
-for col, (key, kicker, title, stat, stat_label, body, target, link) in zip(cols, CARDS):
+rows_html = []
+for label, spec in ROWS:
+    if spec is None:
+        rows_html.append(f'<tr class="grp"><td colspan="3">{label}</td></tr>')
+        continue
+    which, key, fmt, kind = spec
+    table = price_chg if which == "p" else fred_chg
+    value, change = latest(table, key), weekly(table, key)
+    if value is None:
+        continue
+    if change is None or pd.isna(change):
+        chg = '<td class="flat">–</td>'
+    else:
+        up = change >= 0
+        if kind == "pp":
+            css = "flat"
+        elif kind.endswith("inverse"):
+            css = "down" if up else "up"
+        else:
+            css = "up" if up else "down"
+        text = f"{change:+.2f}" if kind.startswith("pp") else f"{change:+.2f}%"
+        chg = f'<td class="{css}">{text}</td>'
+    rows_html.append(f"<tr><td>{label}</td><td>{fmt.format(value)}</td>{chg}</tr>")
+
+lead, side = st.columns([1.75, 1], gap="large")
+with lead:
+    with st.container(key="lead"):
+        st.markdown(
+            f'<div class="kicker">This week</div><div class="headline">{headline}</div>'
+            f'<div class="dek">{dek}</div><div class="story"><p>{stocks_p}</p><p>{rates_p}</p><p>{credit_p}</p></div>',
+            unsafe_allow_html=True,
+        )
+with side:
+    st.markdown(
+        '<div class="rule-head">Markets &nbsp;<span style="font-weight:400;color:#5b6573">1-week change</span></div>'
+        f'<table class="mkt">{"".join(rows_html)}</table>'
+        f'<div class="asof">Yields and spreads change in percentage points. As of {week_label}.</div>',
+        unsafe_allow_html=True,
+    )
+
+# --------------------------------------------------------------------------
+# In this issue
+# --------------------------------------------------------------------------
+
+st.markdown('<div style="height:28px"></div><div class="rule-head">In this issue</div>', unsafe_allow_html=True)
+
+ISSUE = [
+    ("issue_eq", "Equities", "Index and sector moves, plus the week's news for each sector with short summaries.",
+     "views/1_Equities.py"),
+    ("issue_rc", "Rates & Credit", "Treasury yields, the yield curve, credit spreads, bank stocks and lending standards.",
+     "views/2_Rates_&_Credit.py"),
+    ("issue_cm", "Commentary", "My read on what happened this week and what I'm watching next.",
+     "views/3_Commentary.py"),
+]
+for col, (key, title, body, target) in zip(st.columns(3, gap="large"), ISSUE):
     with col:
         with st.container(key=key):
             st.markdown(
-                f'<div class="card-kicker">{kicker}</div><div class="card-title">{title}</div>'
-                f'<div class="card-stat">{stat}</div><div class="card-stat-label">{stat_label}</div>'
-                f'<div class="card-body">{body}</div>',
+                f'<div class="issue-title">{title}</div><div class="issue-body">{body}</div>',
                 unsafe_allow_html=True,
             )
-            st.page_link(target, label=f"{link} →")
-
+            st.page_link(target, label="Read")

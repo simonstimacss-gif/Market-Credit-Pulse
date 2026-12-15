@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="300" height="40" viewBox="0 0 300 40" preserveAspectRatio="xMinYMid meet">
-  <rect x="0" y="2" width="36" height="36" rx="6" fill="#1f4e79"/>
+  <rect x="0" y="2" width="36" height="36" rx="2" fill="#1f4e79"/>
   <polyline points="5,22 12,22 15,13 20,30 24,17 27,22 31,22" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="46" y="27" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#14304d">Market &amp; Credit Pulse</text>
+  <text x="46" y="27" font-family="Georgia, Times New Roman, serif" font-size="20" font-weight="700" fill="#16191d">Market &amp; Credit Pulse</text>
 </svg>

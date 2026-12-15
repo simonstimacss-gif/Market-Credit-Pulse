@@ -23,7 +23,7 @@ st.markdown(
     """
     <style>
     header[data-testid="stHeader"] {
-        border-bottom: 3px solid #1f4e79;
+        border-bottom: 1px solid #16191d;
         background: #ffffff;
     }
     /* Navigation links in the top bar */
@@ -38,6 +38,7 @@ st.markdown(
     }
     [data-testid="stHeaderLogoContainer"] { margin-right: 1.6rem !important; flex-shrink: 0 !important; }
     .block-container { padding-top: 5rem; }
+    h1 { font-family: Georgia, "Times New Roman", serif !important; font-weight: 700 !important; letter-spacing: -0.01em; font-variant-numeric: lining-nums; }
 
     .site-footer {
         margin-top: 56px;
