@@ -63,6 +63,18 @@ div[data-testid="stMetricLabel"] p {{
 .up {{ color: {GREEN}; }}
 .down {{ color: {RED}; }}
 
+/* ---------- Mid-width screens (small laptops, tablets) ----------
+   A row of six metric cards is too narrow below ~1200px and cuts text off
+   ("4.00–4…"), so it wraps to three per line. */
+@media (min-width: 641px) and (max-width: 1200px) {{
+    div[data-testid="stHorizontalBlock"]:has(> div[data-testid="stColumn"]:nth-child(6)):has(div[data-testid="stMetric"]) {{
+        flex-wrap: wrap !important; row-gap: 0.75rem !important;
+    }}
+    div[data-testid="stHorizontalBlock"]:has(> div[data-testid="stColumn"]:nth-child(6)):has(div[data-testid="stMetric"]) > div[data-testid="stColumn"] {{
+        flex: 1 1 calc(33.3% - 1rem) !important; min-width: calc(33.3% - 1rem) !important;
+    }}
+}}
+
 /* ---------- Phones ---------- */
 @media (max-width: 640px) {{
     .block-container {{ padding: 2.5rem 0.9rem 2rem 0.9rem !important; }}

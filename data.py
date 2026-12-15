@@ -172,6 +172,25 @@ def completed_days_only(prices: pd.DataFrame) -> pd.DataFrame:
     return prices[prices.index <= last_complete]
 
 
+def series_date(fred: pd.DataFrame, columns: list[str]):
+    """The latest date any of these FRED series has a value for (each series
+    keeps its own last observation, so yields and spreads can differ)."""
+    cols = [c for c in columns if c in fred.columns]
+    dates = [fred[c].dropna().index.max() for c in cols if not fred[c].dropna().empty]
+    return max(dates) if dates else None
+
+
+def rates_credit_asof(fred: pd.DataFrame) -> str:
+    """'Treasury yields as of Dec 11; credit spreads as of Dec 14', or one date if they match."""
+    yields = series_date(fred, ["DGS2", "DGS10"])
+    spreads = series_date(fred, ["BAMLC0A0CM", "BAMLH0A0HYM2"])
+    label = lambda d: f"{d:%B} {d.day}"
+    if yields is None or spreads is None or yields == spreads:
+        d = yields or spreads
+        return f"rates and credit as of {label(d)}" if d is not None else "rates and credit dates unavailable"
+    return f"Treasury yields as of {label(yields)}; credit spreads as of {label(spreads)}"
+
+
 def stock_date(prices: pd.DataFrame) -> pd.Timestamp:
     """The date of the S&P 500's last completed close: the as-of date for stocks."""
     if "^GSPC" in prices:

@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data import HY_LONG_RUN, calculate_changes, data_version, load_saved_data, stock_date
+from data import HY_LONG_RUN, calculate_changes, data_version, load_saved_data, rates_credit_asof, stock_date
 from style import CHART_CONFIG, CHART_LAYOUT, GREEN, MUTED, NAVY, RED, apply_style
 
 st.set_page_config(page_title="Market & Credit Pulse", layout="wide")
@@ -152,7 +152,7 @@ st.markdown(
     f'<div class="mast"><span>Past week through {week_label}</span>'
     "<span>Weekly recap of stocks, rates and credit</span></div>"
     f'<div class="asof" style="margin:-10px 0 16px 0">Stocks as of the {week_end:%B} {week_end.day} close. '
-    f"Rates and credit as of {rates_date:%B} {rates_date.day}.</div>",
+    f"{rates_credit_asof(fred)[0].upper()}{rates_credit_asof(fred)[1:]}.</div>",
     unsafe_allow_html=True,
 )
 
@@ -296,7 +296,7 @@ with side:
         f'<div class="asof">Yields and spreads change in percentage points. Sources: Yahoo Finance (stocks, '
         "commodities); FRED (Treasury yields, Fed funds target range from the Federal Reserve, ICE BofA spreads). "
         f'Stocks as of the {week_end:%B} {week_end.day} close; '
-        f'rates and credit as of {rates_date:%B} {rates_date.day}.</div>',
+        f'{rates_credit_asof(fred)}.</div>',
         unsafe_allow_html=True,
     )
 

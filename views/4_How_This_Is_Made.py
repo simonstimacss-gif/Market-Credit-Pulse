@@ -71,7 +71,9 @@ sizes, and showed me the result. Nothing was pushed to GitHub until I said so.
 - Tested each page in a browser at desktop and phone sizes before showing me.
 - Checked my commentary against the data. It caught that "every sector declined" was only true if the
   week ran through Monday, so I fixed the line to match the Friday-to-Friday week. It also built me a
-  spreadsheet of every number I cited so I could check them myself.
+  spreadsheet of every number I cited so I could check them myself. When I wrote my own view of the
+  market, it checked each claim too: it pointed out that credit premiums had actually risen, not fallen,
+  and that defaults hadn't picked up yet, so I reworded both to match the facts.
 
 ### What I learned
 
@@ -88,9 +90,11 @@ whether a number really said what I wrote. Every figure on this site traces back
 | The Fed's target range for the fed funds rate (and the effective rate) | Federal Reserve, via FRED | Daily |
 | Fed meeting (FOMC) dates | Federal Reserve meeting calendar | Entered by hand |
 | Market odds of the next Fed move | CME FedWatch, as reported by Reuters | Entered by hand each week, with its date |
-| Long-run average high-yield spread (1996–2026) | Macrotrends, for the ICE BofA index | Entered by hand; checked a few times a year |
+| Long-run average high-yield spread (1996–2026) | Macrotrends, for the ICE BofA index | Entered by hand; checked each quarter |
 | Investment-grade and high-yield credit spreads, and high yield by rating (BB, B, CCC & lower) | ICE BofA option-adjusted spreads, via FRED | Daily |
 | Bank lending standards | Federal Reserve Senior Loan Officer Survey, via FRED | Quarterly |
+| Inflation (consumer prices), in the commentary | U.S. Bureau of Labor Statistics CPI, via FRED, and news reports of each release (CNBC) | Monthly; 12-month rates use CPI that is not seasonally adjusted |
+| News and outside research in the commentary | Yahoo Finance, CNBC, Reuters, Moody's and the Federal Reserve | Linked in the text wherever it's used |
 | Sector news | Yahoo Finance headlines | Past 7 days, refreshed once a day |
 
 - **Price changes** are end price ÷ start price − 1. Weekly compares with the last close at least 7 days
@@ -105,8 +109,9 @@ whether a number really said what I wrote. Every figure on this site traces back
   text, for college students, only once, and AI use is capped at 10 cents a day. If the cap is hit,
   the site shows Yahoo's own blurbs instead.
 - **Dates.** Stocks are dated by the S&P 500's last completed close. Before the 4pm ET close, the site
-  shows the previous day's close, never a half-finished day. Rates and credit carry their own date,
-  because FRED data often runs a day behind stocks.
+  shows the previous day's close, never a half-finished day. Treasury yields and credit spreads each
+  carry their own date, from that series' last reading, because FRED data often runs a day or more
+  behind stocks and the two don't always update on the same day.
 - **The markets pages** (Home, Equities, Rates & Credit) refresh every 6 hours and after each close, so
   they move day to day. **The commentary** is weekly and always covers a Friday-to-Friday week, with charts
   drawn from the data as it stood that Friday.

@@ -5,7 +5,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data import HY_LONG_RUN, calculate_changes, data_version, load_saved_data, stock_date
+from data import HY_LONG_RUN, calculate_changes, data_version, load_saved_data, rates_credit_asof, series_date, stock_date
 from style import (
     AMBER, CHART_CONFIG, CHART_LAYOUT, GREEN, GRID, NAVY, RED,
     apply_style, explain, pct_cell, section,
@@ -46,6 +46,11 @@ def series(name: str) -> pd.Series:
 st.title("Rates & Credit")
 st.markdown(
     f'<div class="week-ending">Past week through {latest_date:%B} {latest_date.day}, {latest_date.year}</div>',
+    unsafe_allow_html=True,
+)
+_asof = rates_credit_asof(fred)
+st.markdown(
+    f'<p style="font-size:0.85rem;color:#5b6573;margin:-6px 0 8px 0">{_asof[0].upper()}{_asof[1:]}.</p>',
     unsafe_allow_html=True,
 )
 
@@ -362,9 +367,13 @@ if prices.empty:
     st.info("Price data couldn't load just now. Please refresh this page in a minute.")
 else:
     etf_date = stock_date(prices)
+    fred_last = series_date(fred, ["DGS2", "DGS10", "BAMLC0A0CM", "BAMLH0A0HYM2"])
+    ahead = fred_last is not None and etf_date > fred_last
     st.markdown(
         f'<p style="font-size:0.85rem;color:#5b6573;margin:-4px 0 6px 0">ETF prices through the '
-        f"{etf_date:%B} {etf_date.day} close (stock market dates run ahead of the rate data above).</p>",
+        f"{etf_date:%B} {etf_date.day} close"
+        + (" (stock prices are a day or more ahead of the latest FRED rates and spreads above)" if ahead else "")
+        + ".</p>",
         unsafe_allow_html=True,
     )
     etf_changes = calculate_changes(prices, "percent")
@@ -434,7 +443,8 @@ st.markdown(
     f'<p class="source-note">Source: Federal Reserve Bank of St. Louis (FRED); ICE BofA option-adjusted '
     f"spreads; Federal Reserve (fed funds target range, Senior Loan Officer Survey) via FRED; Federal Reserve FOMC "
     f"meeting calendar; CME FedWatch odds as reported by Reuters; long-run high-yield spread average from Macrotrends; ICE BofA BB, B and CCC spreads via FRED; ETF prices from Yahoo Finance. Data as of "
-    f"{latest_date:%Y-%m-%d} for rates and credit"
+    f"{series_date(fred, ['DGS2', 'DGS10']):%Y-%m-%d} for Treasury yields, "
+    f"{series_date(fred, ['BAMLC0A0CM', 'BAMLH0A0HYM2']):%Y-%m-%d} for credit spreads"
     + (f", {stock_date(prices):%Y-%m-%d} close for ETF prices" if not prices.empty else "")
     + ". Weekly change is in percentage points (pp). Not investment advice.</p>",
     unsafe_allow_html=True,

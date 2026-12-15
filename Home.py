@@ -93,7 +93,7 @@ st.markdown(
       <div class="cols">
         <div><b>Market &amp; Credit Pulse</b><br>A weekly recap of stocks, rates and credit, written by a finance student.<br>
         By <b>Simon Stimac</b> &middot; <a href="https://www.linkedin.com/in/simon-stimac-7b885533a" target="_blank" rel="noopener">LinkedIn</a></div>
-        <div>Data: Yahoo Finance, the Federal Reserve Bank of St. Louis (FRED) and the Federal Reserve.<br>
+        <div>Data: Yahoo Finance, the Federal Reserve Bank of St. Louis (FRED), the Federal Reserve, CME FedWatch (via Reuters) and Macrotrends.<br>
         Not investment advice. &copy; {date.today().year} Market &amp; Credit Pulse.</div>
       </div>
     </div>
