@@ -9,7 +9,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from data import calculate_changes, load_saved_data
-from style import CHART_CONFIG, CHART_LAYOUT, MUTED, NAVY, RED, apply_style
+from style import CHART_CONFIG, CHART_LAYOUT, GREEN, MUTED, NAVY, RED, apply_style
 
 st.set_page_config(page_title="Market & Credit Pulse", layout="wide")
 apply_style()
@@ -52,7 +52,9 @@ st.markdown(
     div[class*="st-key-issue_"] {{ padding-top: 6px; }}
     .headline, .dek, .story p, .issue-title {{ font-variant-numeric: lining-nums; }}
     .issue-title {{ font-family: {SERIF}; font-size: 1.3rem; font-weight: 700; color: {INK}; margin: 4px 0 6px 0; }}
-    .issue-body {{ font-size: 0.92rem; line-height: 1.5; color: #3d434b; }}
+    .chart-label {{ font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: {MUTED}; margin-bottom: 2px; }}
+    .issue-point {{ font-family: {SERIF}; font-size: 0.98rem; line-height: 1.5; color: {INK}; margin-top: 4px;
+                    font-variant-numeric: lining-nums; }}
     div[class*="st-key-issue_"] a[data-testid="stPageLink-NavLink"] {{ padding-left: 0; }}
     div[class*="st-key-issue_"] a[data-testid="stPageLink-NavLink"] p,
     div[class*="st-key-lead"] a[data-testid="stPageLink-NavLink"] p {{ color: {NAVY}; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }}
@@ -271,19 +273,89 @@ with side:
 
 st.markdown('<div style="height:28px"></div><div class="rule-head">In this issue</div>', unsafe_allow_html=True)
 
+SHORT = {
+    "Technology": "Tech", "Financials": "Financials", "Health Care": "Health", "Energy": "Energy",
+    "Consumer Discretionary": "Discr.", "Consumer Staples": "Staples", "Industrials": "Industrials",
+    "Utilities": "Utilities", "Materials": "Materials", "Real Estate": "Real Est.",
+    "Communication Services": "Comm.",
+}
+MINI = dict(height=150, margin=dict(l=0, r=0, t=4, b=0), showlegend=False)
+
+
+def mini_layout(fig: go.Figure, **extra) -> go.Figure:
+    fig.update_layout(**{**CHART_LAYOUT, **MINI, **extra})
+    fig.update_xaxes(fixedrange=True, showgrid=False, tickfont=dict(size=10))
+    fig.update_yaxes(fixedrange=True, gridcolor=RULE, zeroline=False, tickfont=dict(size=10))
+    return fig
+
+
+# Equities: every sector's weekly move, worst to best.
+sectors_sorted = sorted(sector_moves.items(), key=lambda kv: kv[1])
+eq_fig = mini_layout(go.Figure(go.Bar(
+    x=[v for _, v in sectors_sorted], y=[SHORT[k] for k, _ in sectors_sorted], orientation="h",
+    marker_color=[GREEN if v >= 0 else RED for _, v in sectors_sorted],
+    hovertemplate="%{y}: %{x:+.1f}%<extra></extra>",
+)), height=210)
+eq_fig.update_xaxes(ticksuffix="%", showgrid=True, gridcolor=RULE, zeroline=True, zerolinecolor=INK, zerolinewidth=1)
+n_down = sum(1 for v in sector_moves.values() if v < 0)
+n_sec = len(sector_moves)
+eq_point = (
+    (f"Every sector fell this week. " if n_down == n_sec else f"{n_down} of {n_sec} sectors fell this week. ")
+    + f"{worst} was hit hardest ({sector_moves[worst]:+.1f}%), and {best} "
+    + ("fell the least" if sector_moves[best] < 0 else "did best")
+    + f" ({sector_moves[best]:+.1f}%)."
+)
+
+# Rates & Credit: 2-year and 10-year yields over the past year.
+yr_start = week_end - pd.DateOffset(years=1)
+two = fred["DGS2"].dropna()
+two = two[two.index >= yr_start]
+tenl = fred["DGS10"].dropna()
+tenl = tenl[tenl.index >= yr_start]
+rc_fig = go.Figure()
+rc_fig.add_trace(go.Scatter(x=tenl.index, y=tenl, name="10-yr", line=dict(color=INK, width=1.6),
+                            hovertemplate="10-yr: %{y:.2f}%<extra></extra>"))
+rc_fig.add_trace(go.Scatter(x=two.index, y=two, name="2-yr", line=dict(color=NAVY, width=1.6, dash="dot"),
+                            hovertemplate="2-yr: %{y:.2f}%<extra></extra>"))
+rc_fig = mini_layout(rc_fig, height=210, showlegend=True, hovermode="x unified",
+                     legend=dict(orientation="h", x=0, y=1.14, font=dict(size=10), bgcolor="rgba(0,0,0,0)"))
+rc_fig.update_xaxes(tickformat="%b", linecolor=INK)
+rc_fig.update_yaxes(ticksuffix="%", tickformat=".1f")
+rc_point = (
+    f"Credit stress is {stress}: the high-yield spread of {hy:.2f}% is wider than {pctile:.0f}% of days on record here. "
+    f"The 10-year yield sits {curve:+.2f} pp above the 2-year."
+)
+
+# Commentary: the week across asset classes, in one picture.
+ASSETS = [("S&P 500", "^GSPC"), ("Nasdaq", "^IXIC"), ("Small caps", "^RUT"), ("Oil", "CL=F"),
+          ("Gold", "GC=F"), ("Dollar", "DX-Y.NYB"), ("IG bonds", "LQD"), ("HY bonds", "HYG")]
+asset_moves = [(name, weekly(price_chg, t)) for name, t in ASSETS if weekly(price_chg, t) is not None]
+asset_moves.sort(key=lambda kv: kv[1])
+cm_fig = mini_layout(go.Figure(go.Bar(
+    x=[v for _, v in asset_moves], y=[n for n, _ in asset_moves], orientation="h",
+    marker_color=[GREEN if v >= 0 else RED for _, v in asset_moves],
+    hovertemplate="%{y}: %{x:+.1f}%<extra></extra>",
+)), height=210)
+cm_fig.update_xaxes(ticksuffix="%", showgrid=True, gridcolor=RULE, zeroline=True, zerolinecolor=INK, zerolinewidth=1)
+up_assets = [n for n, v in asset_moves if v >= 0]
+if not up_assets:
+    cm_point = "A risk-off week: none of the major assets finished higher. "
+elif len(up_assets) <= len(asset_moves) / 3:
+    cm_point = f"A risk-off week: only {' and '.join(up_assets)} finished higher. "
+else:
+    cm_point = f"A mixed week: {len(up_assets)} of {len(asset_moves)} major assets finished higher. "
+cm_point += "My take on why, and what I'm watching next."
+
 ISSUE = [
-    ("issue_eq", "Equities", "Index and sector moves, plus the week's news for each sector with short summaries.",
-     "views/1_Equities.py"),
-    ("issue_rc", "Rates & Credit", "Treasury yields, the yield curve, credit spreads, bank stocks and lending standards.",
-     "views/2_Rates_&_Credit.py"),
-    ("issue_cm", "Commentary", "My read on what happened this week and what I'm watching next.",
-     "views/3_Commentary.py"),
+    ("issue_eq", "Equities", "Sectors this week", eq_fig, eq_point, "views/1_Equities.py"),
+    ("issue_rc", "Rates & Credit", "Treasury yields, past 12 months", rc_fig, rc_point, "views/2_Rates_&_Credit.py"),
+    ("issue_cm", "Commentary", "The week across markets", cm_fig, cm_point, "views/3_Commentary.py"),
 ]
-for col, (key, title, body, target) in zip(st.columns(3, gap="large"), ISSUE):
+for col, (key, title, chart_label, fig, point, target) in zip(st.columns(3, gap="large"), ISSUE):
     with col:
         with st.container(key=key):
-            st.markdown(
-                f'<div class="issue-title">{title}</div><div class="issue-body">{body}</div>',
-                unsafe_allow_html=True,
-            )
+            st.markdown(f'<div class="issue-title">{title}</div><div class="chart-label">{chart_label}</div>',
+                        unsafe_allow_html=True)
+            st.plotly_chart(fig, config=CHART_CONFIG, width="stretch", key=f"{key}_chart")
+            st.markdown(f'<div class="issue-point">{point}</div>', unsafe_allow_html=True)
             st.page_link(target, label="Read")
