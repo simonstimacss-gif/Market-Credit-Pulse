@@ -3,3 +3,4 @@ yfinance
 fredapi
 pandas
 plotly
+anthropic

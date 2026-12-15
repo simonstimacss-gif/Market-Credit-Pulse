@@ -18,3 +18,4 @@ Thumbs.db
 
 # Downloaded data: regenerate with `python data.py`
 data/*.csv
+data/summaries.json
