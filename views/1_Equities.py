@@ -222,11 +222,16 @@ def _fetch_raw_news(ticker: str) -> list:
         return []
 
 
-@st.cache_data(ttl=1800, show_spinner=False)
-def get_news(tickers: tuple[str, ...], days: int = 7, limit: int = 8) -> list[dict]:
+@st.cache_data(ttl=60 * 60 * 26, show_spinner=False)
+def get_news(tickers: tuple[str, ...], day: str, days: int = 7, limit: int = 8) -> list[dict]:
     """
     This week's headlines for a sector from Yahoo Finance, combining the news
     feeds of the sector ETF and its biggest companies.
+
+    Refreshed once a day: `day` is today's date, so the cached list is reused
+    all day and a new one is fetched the next day. Because the headlines only
+    change daily, each sector needs at most one AI summary batch per day
+    (11 sectors x about 0.4 cents = under 5 cents, inside the 10-cent cap).
 
     Yahoo's feed lists the newest stories first; it doesn't rank them by
     popularity. We keep free stories from the last `days` days, drop
@@ -428,11 +433,12 @@ if selected_sector:
     name = SECTOR_FULL_NAMES[selected_sector]
     st.markdown('<div id="sector-news"></div>', unsafe_allow_html=True)
     st.markdown(
-        f'<div class="section-title news-head"><span>{name} sector: top headlines this week</span></div>',
+        f'<div class="section-title news-head"><span>{name} sector: top headlines this week</span></div>'
+        f'<div class="chart-hint">Headlines and summaries refresh once a day. Updated {datetime.now():%B} {datetime.now().day}.</div>',
         unsafe_allow_html=True,
     )
     with st.spinner(f"Loading {name} news..."):
-        stories = get_news(tuple(SECTOR_NEWS_TICKERS[selected_sector]))
+        stories = get_news(tuple(SECTOR_NEWS_TICKERS[selected_sector]), day=datetime.now().strftime("%Y-%m-%d"))
     ai_summaries, ai_error = {}, None
     if stories:
         with st.spinner("Writing plain-English summaries..."):
