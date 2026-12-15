@@ -46,6 +46,18 @@ SECRETS_FILE = PROJECT_DIR / ".streamlit" / "secrets.toml"
 YEARS_OF_HISTORY = 5
 REFRESH_AFTER_HOURS = 6  # re-download when the saved data is older than this
 
+# Long-run average of the high-yield spread (BAMLH0A0HYM2). FRED only shares
+# about 3 years of this series and no free site allows the full history to be
+# downloaded automatically, so this is entered by hand from Macrotrends' page
+# for the same ICE BofA index. A ~30-year average barely moves: check it once a
+# quarter (first Monday of Jan/Apr/Jul/Oct), or monthly in a big selloff.
+HY_LONG_RUN = {
+    "avg": 5.15,
+    "period": "1996–2026",
+    "source": "Macrotrends",
+    "url": "https://www.macrotrends.net/3229/us-high-yield-bond-spread",
+}
+
 # U.S. stocks close at 4pm New York time. Before then, today's prices are
 # still moving, so today's row is left out and the last full close is used.
 MARKET_TZ = ZoneInfo("America/New_York")
@@ -89,6 +101,9 @@ FRED_SERIES = {
     "BAMLC0A0CM": "Investment-grade corporate spread (OAS)",
     "BAMLH0A0HYM2": "High-yield corporate spread (OAS)",
     "DRTSCILM": "Banks tightening C&I loan standards, net % (quarterly)",
+    "BAMLH0A1HYBB": "BB-rated high-yield spread (OAS)",
+    "BAMLH0A2HYB": "Single-B high-yield spread (OAS)",
+    "BAMLH0A3HYC": "CCC and lower high-yield spread (OAS)",
     "DFF": "Federal funds rate (effective)",
     "DFEDTARU": "Fed funds target range, upper limit",
     "DFEDTARL": "Fed funds target range, lower limit",

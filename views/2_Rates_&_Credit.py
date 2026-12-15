@@ -5,7 +5,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data import calculate_changes, data_version, load_saved_data, stock_date
+from data import HY_LONG_RUN, calculate_changes, data_version, load_saved_data, stock_date
 from style import (
     AMBER, CHART_CONFIG, CHART_LAYOUT, GREEN, GRID, NAVY, RED,
     apply_style, explain, pct_cell, section,
@@ -229,16 +229,18 @@ history = hy_all[hy_all.index >= latest_date - pd.DateOffset(years=5)]
 years_covered = (history.index.max() - history.index.min()).days / 365.25
 
 if history.empty:
-    st.info("No high-yield spread data yet.")
+    st.info("High-yield spread data couldn't load just now.")
 else:
     today = history.iloc[-1]
     percentile = (history <= today).mean() * 100
+    # The gauge only compares against the ~3 years FRED shares, so it's
+    # labeled that way, and the long-run average gives the historical verdict.
     if percentile < 25:
-        level, level_color = "Low", GREEN
+        level, level_color = "Tight vs. past 3 years", GREEN
     elif percentile <= 75:
-        level, level_color = "Normal", AMBER
+        level, level_color = "Normal vs. past 3 years", AMBER
     else:
-        level, level_color = "Elevated", RED
+        level, level_color = "Wide vs. past 3 years", RED
 
     gauge = go.Figure(go.Indicator(
         mode="gauge+number",
@@ -254,33 +256,80 @@ else:
             ],
             borderwidth=0,
         ),
-        title=dict(text=f"<b style='color:{level_color}'>{level}</b>", font=dict(size=20)),
+        title=dict(text=f"<b style='color:{level_color}'>{level}</b>", font=dict(size=18)),
         domain=dict(x=[0, 1], y=[0, 1]),
     ))
     gauge.update_layout(**{**CHART_LAYOUT, "margin": dict(l=20, r=20, t=50, b=0)}, height=250)
     st.plotly_chart(gauge, use_container_width=True, config=CHART_CONFIG)
-    explain(
-        f"Today's high-yield spread of {today:.2f}% is wider than {percentile:.0f}% of days over the last "
-        f"{years_covered:.0f} years (FRED shares {years_covered:.0f} years of this series). "
-        "Below 25th = Low stress, 25th–75th = Normal, above 75th = Elevated."
-    )
-    # Long-run context: FRED only shares ~3 years, and no free site allows the
-    # full history to be downloaded automatically, so this is entered by hand
-    # from Macrotrends' page for the same ICE BofA index. A ~30-year average
-    # barely moves, so checking it a few times a year is enough.
-    HY_LONG_RUN = {
-        "avg": 5.15,
-        "period": "1996–2026",
-        "source": "Macrotrends",
-        "url": "https://www.macrotrends.net/3229/us-high-yield-bond-spread",
-    }
-    side = "below" if today < HY_LONG_RUN["avg"] else "above"
+
+    avg = HY_LONG_RUN["avg"]
+    historically = "tight" if today < avg else "wide"
     st.markdown(
-        f'<p style="font-size:0.9rem;color:#5b6573;margin:4px 0 0 0">For context, the {HY_LONG_RUN["period"]} '
-        f'average was {HY_LONG_RUN["avg"]:.2f}% (<a href="{HY_LONG_RUN["url"]}" target="_blank">'
-        f'{HY_LONG_RUN["source"]}</a>), so today\'s spread is still {side} its long-run average.</p>',
+        f'<p style="font-size:1rem;margin:2px 0 6px 0"><b>Bottom line:</b> at {today:.2f}%, the high-yield spread '
+        f"is wide compared with the past {years_covered:.0f} years "
+        f"{'but still' if historically == 'tight' else 'and also'} <b>{historically} by historical "
+        f"standards</b>: the {HY_LONG_RUN['period']} average is {avg:.2f}% "
+        f'(<a href="{HY_LONG_RUN["url"]}" target="_blank">{HY_LONG_RUN["source"]}</a>).</p>'
+        if percentile > 75 else
+        f'<p style="font-size:1rem;margin:2px 0 6px 0"><b>Bottom line:</b> at {today:.2f}%, the high-yield spread '
+        f"is {historically} by historical standards: the {HY_LONG_RUN['period']} average is {avg:.2f}% "
+        f'(<a href="{HY_LONG_RUN["url"]}" target="_blank">{HY_LONG_RUN["source"]}</a>).</p>',
         unsafe_allow_html=True,
     )
+    explain(
+        f"The gauge ranks today's spread against every day of the last {years_covered:.0f} years, which is all "
+        "FRED shares of this series. Below 25th = tight, 25th–75th = normal, above 75th = wide for that window."
+    )
+
+# --------------------------------------------------------------------------
+# 4b. High yield by credit rating
+# --------------------------------------------------------------------------
+
+section("High yield by credit rating")
+RATINGS = [
+    ("BAMLH0A1HYBB", "BB (strongest junk)"),
+    ("BAMLH0A2HYB", "Single-B"),
+    ("BAMLH0A3HYC", "CCC & lower (weakest)"),
+]
+available = [(c, lbl) for c, lbl in RATINGS if c in fred_changes.index]
+if not available:
+    st.info("Spreads by rating couldn't load just now.")
+else:
+    for column, (code, label) in zip(st.columns(len(available)), available):
+        row = fred_changes.loc[code]
+        weekly = row["Weekly (pp)"]
+        column.metric(
+            label=label,
+            value=f"{row['Latest']:.2f}%",
+            delta=None if pd.isna(weekly) else f"{weekly:+.2f} pp w/w",
+            delta_color="inverse",
+        )
+    bb, ccc = series("BAMLH0A1HYBB"), series("BAMLH0A3HYC")
+    if not bb.empty and not ccc.empty:
+        gap = (ccc - bb).dropna()
+        gap = gap[gap.index >= latest_date - pd.DateOffset(years=2)]
+        gap_chart = go.Figure(go.Scatter(
+            x=gap.index, y=gap.values, mode="lines", line=dict(color=RED, width=2),
+            hovertemplate="%{x|%b %d, %Y}<br>CCC minus BB: %{y:.2f} pp<extra></extra>",
+        ))
+        gap_chart.update_layout(
+            **{**CHART_LAYOUT, "margin": dict(l=0, r=8, t=10, b=4)},
+            height=260,
+            xaxis=dict(showgrid=False, tickformat="%b %Y", nticks=6, fixedrange=True),
+            yaxis=dict(gridcolor=GRID, ticksuffix=" pp", fixedrange=True, automargin=True),
+        )
+        st.markdown('<p style="font-size:0.9rem;margin:8px 0 0 0"><b>CCC minus BB spread, last 2 years</b></p>',
+                    unsafe_allow_html=True)
+        st.plotly_chart(gap_chart, use_container_width=True, config=CHART_CONFIG)
+        gap_w = None
+        week_ago = gap[gap.index <= gap.index.max() - pd.Timedelta(days=7)]
+        if not week_ago.empty:
+            gap_w = gap.iloc[-1] - week_ago.iloc[-1]
+        explain(
+            "Credit stress usually shows up first in the weakest borrowers. When the CCC spread widens faster "
+            "than BB, investors are pulling back from the riskiest companies, an early warning sign."
+            + (f" This week the gap moved {gap_w:+.2f} pp to {gap.iloc[-1]:.2f} pp." if gap_w is not None else "")
+        )
 
 # --------------------------------------------------------------------------
 # 5. Bond and bank ETFs
@@ -368,7 +417,7 @@ else:
 st.markdown(
     f'<p class="source-note">Source: Federal Reserve Bank of St. Louis (FRED); ICE BofA option-adjusted '
     f"spreads; Federal Reserve (fed funds target range, Senior Loan Officer Survey) via FRED; Federal Reserve FOMC "
-    f"meeting calendar; CME FedWatch odds as reported by Reuters; long-run high-yield spread average from Macrotrends; ETF prices from Yahoo Finance. Data as of "
+    f"meeting calendar; CME FedWatch odds as reported by Reuters; long-run high-yield spread average from Macrotrends; ICE BofA BB, B and CCC spreads via FRED; ETF prices from Yahoo Finance. Data as of "
     f"{latest_date:%Y-%m-%d} for rates and credit"
     + (f", {stock_date(prices):%Y-%m-%d} close for ETF prices" if not prices.empty else "")
     + ". Weekly change is in percentage points (pp). Not investment advice.</p>",

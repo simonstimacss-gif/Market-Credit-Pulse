@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data import calculate_changes, data_version, load_saved_data, stock_date
+from data import HY_LONG_RUN, calculate_changes, data_version, load_saved_data, stock_date
 from style import CHART_CONFIG, CHART_LAYOUT, GREEN, MUTED, NAVY, RED, apply_style
 
 st.set_page_config(page_title="Market & Credit Pulse", layout="wide")
@@ -134,7 +134,15 @@ ig, ig_w = latest(fred_chg, "BAMLC0A0CM"), weekly(fred_chg, "BAMLC0A0CM")
 hy_hist = fred["BAMLH0A0HYM2"].dropna()
 hy_hist = hy_hist[hy_hist.index >= hy_hist.index.max() - pd.DateOffset(years=5)]
 pctile = (hy_hist <= hy_hist.iloc[-1]).mean() * 100
-stress = "low" if pctile < 25 else ("normal" if pctile <= 75 else "elevated")
+# The percentile only covers the ~3 years FRED shares, so it's paired with
+# the long-run average for the historical verdict.
+vs_3y = "tight" if pctile < 25 else ("normal" if pctile <= 75 else "wide")
+historically = "tight" if hy < HY_LONG_RUN["avg"] else "wide"
+joiner = "but still" if (vs_3y == "wide") != (historically == "wide") else "and"
+spread_context = (
+    f"{vs_3y} for the past three years (wider than {pctile:.0f}% of days) {joiner} {historically} by historical "
+    f"standards (long-run average {HY_LONG_RUN['avg']:.2f}%)"
+)
 
 # --------------------------------------------------------------------------
 # Masthead line
@@ -156,8 +164,7 @@ stock_verb = "rise" if sp_w >= 0 else "fall"
 spread_verb = "widen" if hy_w > 0 else "tighten"
 headline = f"Stocks {stock_verb} {abs(sp_w):.1f}% as high-yield spreads {spread_verb} to {hy:.2f}%"
 dek = (
-    f"The 10-year Treasury yield {pct_word(ten_w)} to {ten:.2f}%, and credit stress is {stress}: "
-    f"the high-yield spread is wider than {pctile:.0f}% of days over the past three years."
+    f"The 10-year Treasury yield {pct_word(ten_w)} to {ten:.2f}%. High-yield spreads are {spread_context}."
 )
 
 stocks_p = f"<b>Stocks.</b> The S&amp;P 500 {pct_word(sp_w)} {abs(sp_w):.1f}% on the week."
@@ -196,6 +203,7 @@ ROWS = [
     ("Credit spreads", None),
     ("Investment grade", ("f", "BAMLC0A0CM", "{:.2f}%", "pp_inverse")),
     ("High yield", ("f", "BAMLH0A0HYM2", "{:.2f}%", "pp_inverse")),
+    ("CCC & lower", ("f", "BAMLH0A3HYC", "{:.2f}%", "pp_inverse")),
     ("Commodities", None),
     ("WTI crude", ("p", "CL=F", "${:,.2f}", "pct")),
     ("Gold", ("p", "GC=F", "${:,.0f}", "pct")),
@@ -347,7 +355,7 @@ rc_fig = mini_layout(rc_fig, height=210, showlegend=True, hovermode="x unified",
 rc_fig.update_xaxes(tickformat="%b", linecolor=INK)
 rc_fig.update_yaxes(ticksuffix="%", tickformat=".1f")
 rc_point = (
-    f"Credit stress is {stress}: the high-yield spread of {hy:.2f}% is wider than {pctile:.0f}% of days over the past three years. "
+    f"At {hy:.2f}%, the high-yield spread is {spread_context}. "
     f"The 10-year yield sits {curve:+.2f} pp above the 2-year."
 )
 
