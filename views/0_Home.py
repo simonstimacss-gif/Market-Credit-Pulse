@@ -129,7 +129,6 @@ two_w = weekly(fred_chg, "DGS2")
 curve = latest(fred_chg, "T10Y2Y")
 hy, hy_w = latest(fred_chg, "BAMLH0A0HYM2"), weekly(fred_chg, "BAMLH0A0HYM2")
 fed_hi, fed_lo = latest(fred_chg, "DFEDTARU"), latest(fred_chg, "DFEDTARL")
-fed_eff = latest(fred_chg, "DFF")
 ig, ig_w = latest(fred_chg, "BAMLC0A0CM"), weekly(fred_chg, "BAMLC0A0CM")
 
 hy_hist = fred["BAMLH0A0HYM2"].dropna()
@@ -191,7 +190,7 @@ ROWS = [
     ("Russell 2000", ("p", "^RUT", "{:,.0f}", "pct")),
     ("VIX", ("p", "^VIX", "{:.2f}", "pct_inverse")),
     ("Rates", None),
-    ("Fed funds (effective)", ("f", "DFF", "{:.2f}%", "pp")),
+    ("Fed funds target", "FED"),
     ("2-yr Treasury", ("f", "DGS2", "{:.2f}%", "pp")),
     ("10-yr Treasury", ("f", "DGS10", "{:.2f}%", "pp")),
     ("Credit spreads", None),
@@ -206,6 +205,11 @@ rows_html = []
 for label, spec in ROWS:
     if spec is None:
         rows_html.append(f'<tr class="grp"><td colspan="3">{label}</td></tr>')
+        continue
+    if spec == "FED":
+        # The Fed sets a range and only moves it at meetings: show the range, no weekly change.
+        if fed_hi is not None and fed_lo is not None:
+            rows_html.append(f'<tr><td>{label}</td><td>{fed_lo:.2f}–{fed_hi:.2f}%</td><td class="flat"></td></tr>')
         continue
     which, key, fmt, kind = spec
     table = price_chg if which == "p" else fred_chg

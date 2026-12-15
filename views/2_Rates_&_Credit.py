@@ -51,10 +51,26 @@ st.markdown(
 # --------------------------------------------------------------------------
 
 section("Rates and spreads, past week")
+# Fed policy decision dates (the second day of each FOMC meeting), from the
+# Fed's calendar: federalreserve.gov/monetarypolicy/fomccalendars.htm
+# October 2027 is a strategy-only meeting with no decision, so it's left out.
+FOMC_DECISIONS = [
+    "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09",
+    "2027-07-28", "2027-09-15", "2027-11-17", "2028-01-26",
+]
+# Market expectation for the next decision. Update it by hand when you write
+# the weekly commentary; it is only shown for the meeting it refers to.
+FED_OUTLOOK = {
+    "meeting": "2027-01-27",
+    "text": "Futures markets priced about a 69% chance of another 25 bp hike",
+    "source": "CME FedWatch via Reuters",
+    "as_of": "Dec 11",
+}
+
 CARDS = [
     # (FRED id, label, delta color)
     # Yields moving up or down isn't simply good or bad, so they're shown in gray.
-    ("DFF", "Fed Funds Rate", "off"),
+    ("FED", "Fed Funds Target", "off"),
     ("DGS2", "2-Year Yield", "off"),
     ("DGS10", "10-Year Yield", "off"),
     ("T10Y2Y", "Yield Curve (10y−2y)", "off"),
@@ -62,15 +78,19 @@ CARDS = [
     ("BAMLC0A0CM", "IG Spread", "inverse"),
     ("BAMLH0A0HYM2", "HY Spread", "inverse"),
 ]
+upper, lower = series("DFEDTARU"), series("DFEDTARL")
+has_range = not upper.empty and not lower.empty
 # Show only cards that have data, so a missing series never shows "n/a".
-# If the effective Fed funds rate is missing, show the Fed's target range.
-has_range = {"DFEDTARU", "DFEDTARL"} <= set(fred_changes.index)
-CARDS = [c for c in CARDS if c[0] in fred_changes.index or (c[0] == "DFF" and has_range)]
+CARDS = [c for c in CARDS if c[0] in fred_changes.index or (c[0] == "FED" and (has_range or "DFF" in fred_changes.index))]
 cards = st.columns(len(CARDS))
 for column, (code, label, delta_color) in zip(cards, CARDS):
-    if code not in fred_changes.index:  # Fed funds fallback
-        lo, hi = fred_changes.loc["DFEDTARL", "Latest"], fred_changes.loc["DFEDTARU", "Latest"]
-        column.metric("Fed Funds Target", f"{lo:.2f}–{hi:.2f}%")
+    if code == "FED":
+        # The Fed sets a range and only moves it at its meetings, so the card
+        # shows the whole range with no weekly change.
+        if has_range:
+            column.metric(label, f"{lower.iloc[-1]:.2f}–{upper.iloc[-1]:.2f}%")
+        else:
+            column.metric("Fed Funds (effective)", f"{fred_changes.loc['DFF', 'Latest']:.2f}%")
         continue
     row = fred_changes.loc[code]
     weekly = row["Weekly (pp)"]
@@ -81,23 +101,27 @@ for column, (code, label, delta_color) in zip(cards, CARDS):
         delta_color=delta_color,
     )
 
-# The Fed's target range, and when it last moved.
-upper, lower = series("DFEDTARU"), series("DFEDTARL")
-if not upper.empty and not lower.empty:
+# A small note on the Fed: its last move, its next decision, and what markets expect.
+parts = []
+if has_range:
     moves = upper[upper.diff().fillna(0) != 0]
-    note = (
-        f"The Fed's target range for the federal funds rate is <b>{lower.iloc[-1]:.2f}% to {upper.iloc[-1]:.2f}%</b>."
-    )
     if not moves.empty:
         last_move = moves.index[-1]
         step = upper.loc[last_move] - upper[upper.index < last_move].iloc[-1]
         verb = "raised" if step > 0 else "cut"
-        note += (
-            f" It was last {verb} by {abs(step) * 100:.0f} basis points on "
-            f"{last_move:%B} {last_move.day}, {last_move.year}."
-        )
-    note += " The Fed Funds Rate card shows the effective rate banks actually paid overnight."
-    st.markdown(f'<p style="font-size:0.9rem;color:#5b6573;margin:10px 0 0 0">{note}</p>', unsafe_allow_html=True)
+        parts.append(f"Last move: {verb} {abs(step) * 100:.0f} bp on {last_move:%B} {last_move.day}, {last_move.year}.")
+today = pd.Timestamp.now(tz="America/New_York").normalize().tz_localize(None)
+upcoming = [pd.Timestamp(d) for d in FOMC_DECISIONS if pd.Timestamp(d) >= today]
+if upcoming:
+    nxt = upcoming[0]
+    parts.append(f"Next decision: {nxt:%B} {nxt.day}, {nxt.year}.")
+    if FED_OUTLOOK["meeting"] == f"{nxt:%Y-%m-%d}":
+        parts.append(f"{FED_OUTLOOK['text']} ({FED_OUTLOOK['source']}, {FED_OUTLOOK['as_of']}).")
+if parts:
+    st.markdown(
+        f'<p style="font-size:0.9rem;color:#5b6573;margin:10px 0 0 0"><b>Fed:</b> {" ".join(parts)}</p>',
+        unsafe_allow_html=True,
+    )
 
 # --------------------------------------------------------------------------
 # 2. Credit spreads, last 2 years
