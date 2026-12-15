@@ -1,4 +1,5 @@
 import html
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -67,18 +68,10 @@ st.markdown(
     .up {{ color: {GREEN}; }}
     .down {{ color: {RED}; }}
 
-    /* Clickable rows: the asset-name link stretches over the whole row */
-    .perf-table tbody tr {{ position: relative; cursor: pointer; transition: background 0.12s; }}
-    .perf-table tbody tr:hover {{ background: #f4f7fb; }}
-    .perf-table tbody tr.selected {{ background: #eaf1f8; }}
-    .perf-table tbody tr.selected td:first-child {{ box-shadow: inset 3px 0 0 {NAVY}; }}
-    .perf-table a.row-link {{ color: inherit; text-decoration: none; }}
-    .perf-table a.row-link::after {{ content: ""; position: absolute; inset: 0; }}
-    .perf-table a.row-link .chev {{ color: #a3acb9; margin-left: 4px; font-weight: 400; }}
-    .table-hint {{ font-size: 0.78rem; color: #7a8494; margin-top: 6px; }}
+    .chart-hint {{ font-size: 0.78rem; color: #7a8494; margin: -6px 0 4px 0; }}
 
     /* News section */
-    #asset-news {{ scroll-margin-top: 70px; }}  /* keep the heading clear of the top bar */
+    #sector-news {{ scroll-margin-top: 70px; }}  /* keep the heading clear of the top bar */
     .news-head {{ display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }}
     .news-head a {{ font-size: 0.85rem; color: {NAVY}; text-decoration: none; }}
     .news-card {{
@@ -118,7 +111,6 @@ st.markdown(
         .perf-table th {{ font-size: 0.66rem; padding: 6px 4px; }}
         .perf-table td {{ padding: 8px 4px; }}
         .perf-table .last {{ display: none; }}
-        .perf-table a.row-link .chev {{ display: none; }}
 
         .news-card img {{ width: 84px; height: 64px; }}
         .news-title {{ font-size: 0.92rem; }}
@@ -183,39 +175,63 @@ SECTORS = {
     "XLC": "Comm. Services",
 }
 
-# Short, URL-friendly names for each row of the performance table.
-# Clicking a row adds e.g. ?asset=oil to the address, which opens its news.
-ASSET_KEYS = {
-    "^GSPC": "sp500",
-    "^IXIC": "nasdaq",
-    "^DJI": "dow",
-    "^RUT": "russell2000",
-    "CL=F": "oil",
-    "GC=F": "gold",
-    "DX-Y.NYB": "dollar",
+SECTOR_FULL_NAMES = {
+    "XLK": "Technology",
+    "XLF": "Financials",
+    "XLV": "Health Care",
+    "XLE": "Energy",
+    "XLY": "Consumer Discretionary",
+    "XLP": "Consumer Staples",
+    "XLI": "Industrials",
+    "XLU": "Utilities",
+    "XLB": "Materials",
+    "XLRE": "Real Estate",
+    "XLC": "Communication Services",
 }
-KEY_TO_TICKER = {key: ticker for ticker, key in ASSET_KEYS.items()}
+
+# Yahoo has only a few stories a week on each sector ETF, so we also pull news
+# on the sector's biggest companies. (Largest holdings as of late 2026; update
+# occasionally.)
+SECTOR_NEWS_TICKERS = {
+    "XLK": ["XLK", "NVDA", "AAPL", "MSFT"],
+    "XLF": ["XLF", "JPM", "BRK-B", "V"],
+    "XLV": ["XLV", "LLY", "UNH", "JNJ"],
+    "XLE": ["XLE", "XOM", "CVX", "COP"],
+    "XLY": ["XLY", "AMZN", "TSLA", "HD"],
+    "XLP": ["XLP", "COST", "WMT", "PG"],
+    "XLI": ["XLI", "GE", "CAT", "RTX"],
+    "XLU": ["XLU", "NEE", "SO", "DUK"],
+    "XLB": ["XLB", "LIN", "SHW", "FCX"],
+    "XLRE": ["XLRE", "PLD", "AMT", "EQIX"],
+    "XLC": ["XLC", "META", "GOOGL", "NFLX"],
+}
+
+
+def _fetch_raw_news(ticker: str) -> list:
+    try:
+        return yf.Ticker(ticker).get_news(count=40) or []
+    except Exception:
+        return []
 
 
 @st.cache_data(ttl=1800, show_spinner=False)
-def get_news(ticker: str, days: int = 7, limit: int = 8) -> list[dict]:
+def get_news(tickers: tuple[str, ...], days: int = 7, limit: int = 8) -> list[dict]:
     """
-    This week's headlines for one asset from Yahoo Finance.
+    This week's headlines for a sector from Yahoo Finance, combining the news
+    feeds of the sector ETF and its biggest companies.
 
     Yahoo's feed lists the newest stories first; it doesn't rank them by
     popularity. We keep free stories from the last `days` days, drop
     duplicates, and return the newest `limit` of them.
     """
-    try:
-        raw = yf.Ticker(ticker).get_news(count=40)
-    except Exception:
-        return []
+    with ThreadPoolExecutor(max_workers=len(tickers)) as pool:
+        raw = [item for feed in pool.map(_fetch_raw_news, tickers) for item in feed]
 
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     seen_titles = set()
     seen_blurbs = set()
     stories = []
-    for item in raw or []:
+    for item in raw:
         content = item.get("content") or {}
         title = (content.get("title") or "").strip()
         url = (content.get("clickThroughUrl") or content.get("canonicalUrl") or {}).get("url")
@@ -275,9 +291,6 @@ def get_ai_summaries(story_tuples: tuple, asset_name: str) -> tuple[dict, str | 
     return summarize_stories(stories, asset_name)
 
 
-selected_key = st.query_params.get("asset")
-selected_ticker = KEY_TO_TICKER.get(selected_key)
-
 # --------------------------------------------------------------------------
 # Header
 # --------------------------------------------------------------------------
@@ -325,13 +338,8 @@ def pct_cell(value) -> str:
 rows_html = ""
 for ticker in [t for t in INDEXES + ["CL=F", "GC=F", "DX-Y.NYB"] if t in changes.index]:
     row = changes.loc[ticker]
-    key = ASSET_KEYS[ticker]
-    # Clicking the selected row again closes its news.
-    href = "?" if ticker == selected_ticker else f"?asset={key}"
-    row_class = ' class="selected"' if ticker == selected_ticker else ""
     rows_html += (
-        f"<tr{row_class}><td>"
-        f'<a class="row-link" href="{href}" target="_self">{SHORT_NAMES[ticker]}<span class="chev">›</span></a></td>'
+        f"<tr><td>{SHORT_NAMES[ticker]}</td>"
         f'<td class="last">{row["Latest"]:,.2f}</td>'
         f"{pct_cell(row['Weekly (%)'])}{pct_cell(row['Monthly (%)'])}{pct_cell(row['YTD (%)'])}</tr>"
     )
@@ -342,76 +350,9 @@ st.markdown(
       <thead><tr><th>Asset</th><th class="last">Last</th><th>1 Wk</th><th>1 Mo</th><th>YTD</th></tr></thead>
       <tbody>{rows_html}</tbody>
     </table>
-    <div class="table-hint">Tap any row for this week's headlines on that asset.</div>
     """,
     unsafe_allow_html=True,
 )
-
-# --------------------------------------------------------------------------
-# 2b. News for the selected asset
-# --------------------------------------------------------------------------
-
-if selected_ticker:
-    name = SHORT_NAMES[selected_ticker]
-    st.markdown('<div id="asset-news"></div>', unsafe_allow_html=True)
-    st.markdown(
-        f'<div class="section-title news-head"><span>{name}: top headlines this week</span>'
-        f'<a href="?" target="_self">✕ Close</a></div>',
-        unsafe_allow_html=True,
-    )
-    with st.spinner(f"Loading {name} news..."):
-        stories = get_news(selected_ticker)
-    ai_summaries, ai_error = {}, None
-    if stories:
-        with st.spinner("Writing plain-English summaries..."):
-            ai_summaries, ai_error = get_ai_summaries(tuple(stories_key(stories)), name)
-
-    if not stories:
-        st.info(f"No {name} headlines from Yahoo Finance this week. Try again later.")
-    else:
-        cards = ""
-        for story in stories:
-            image = (
-                f'<img src="{html.escape(story["thumbnail"])}" alt="" loading="lazy" onerror="this.remove()">'
-                if story["thumbnail"] else ""
-            )
-            if story["url"] in ai_summaries:
-                summary = (
-                    f'<div class="news-summary"><span class="ai-tag">AI SUMMARY</span>'
-                    f'{html.escape(ai_summaries[story["url"]])}</div>'
-                )
-            elif story["summary"]:
-                summary = f'<div class="news-summary blurb">{html.escape(story["summary"])}</div>'
-            else:
-                summary = ""
-            cards += (
-                f'<div class="news-card">{image}<div>'
-                f'<div class="news-title"><a href="{html.escape(story["url"])}" target="_blank" rel="noopener">'
-                f'{html.escape(story["title"])}</a></div>'
-                f'<div class="news-meta">{html.escape(story["provider"])} · {time_ago(story["published"])}</div>'
-                f"{summary}</div></div>"
-            )
-        st.markdown(cards, unsafe_allow_html=True)
-        note = "Headlines from Yahoo Finance, newest first. Links open in a new tab."
-        if ai_summaries:
-            note += " AI summaries are written by Claude from each article and may contain mistakes."
-        st.markdown(f'<p class="source-note">{note}</p>', unsafe_allow_html=True)
-        if ai_error and ai_error != "no_key":
-            st.caption(f"⚠️ {ai_error}")
-
-    components.html(
-        """<script>
-        // Scroll down to the news after the page reloads. Try a few times,
-        // because the charts above can still be drawing and push it down.
-        [300, 900, 1800].forEach(function (delay) {
-            setTimeout(function () {
-                var target = window.parent.document.getElementById("asset-news");
-                if (target) target.scrollIntoView({behavior: delay === 300 ? "smooth" : "auto", block: "start"});
-            }, delay);
-        });
-        </script>""",
-        height=0,
-    )
 
 # --------------------------------------------------------------------------
 # 3. Sector bar chart
@@ -457,6 +398,85 @@ sector_chart.update_layout(
     dragmode=False,
 )
 st.plotly_chart(sector_chart, use_container_width=True, config=CHART_CONFIG)
+st.markdown('<div class="chart-hint">Pick a sector for this week\'s headlines and AI summaries.</div>', unsafe_allow_html=True)
+
+# One button per sector, best to worst like the chart. Tapping one opens its
+# news below; tapping it again closes it.
+sector_order = list(reversed(sector_data.index))
+selected_sector = st.pills(
+    "Sector news",
+    options=sector_order,
+    format_func=lambda t: f"{SECTORS[t]} {sector_data.loc[t, 'Weekly (%)']:+.1f}%",
+    selection_mode="single",
+    key="sector_pick",
+    label_visibility="collapsed",
+)
+
+# --------------------------------------------------------------------------
+# 3b. News for the tapped sector
+# --------------------------------------------------------------------------
+
+if selected_sector:
+    name = SECTOR_FULL_NAMES[selected_sector]
+    st.markdown('<div id="sector-news"></div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="section-title news-head"><span>{name} sector: top headlines this week</span></div>',
+        unsafe_allow_html=True,
+    )
+    with st.spinner(f"Loading {name} news..."):
+        stories = get_news(tuple(SECTOR_NEWS_TICKERS[selected_sector]))
+    ai_summaries, ai_error = {}, None
+    if stories:
+        with st.spinner("Writing plain-English summaries..."):
+            ai_summaries, ai_error = get_ai_summaries(tuple(stories_key(stories)), f"the {name} sector")
+
+    if not stories:
+        st.info(f"No {name} headlines from Yahoo Finance this week. Try again later.")
+    else:
+        cards = ""
+        for story in stories:
+            image = (
+                f'<img src="{html.escape(story["thumbnail"])}" alt="" loading="lazy" onerror="this.remove()">'
+                if story["thumbnail"] else ""
+            )
+            if story["url"] in ai_summaries:
+                summary = (
+                    f'<div class="news-summary"><span class="ai-tag">AI SUMMARY</span>'
+                    f'{html.escape(ai_summaries[story["url"]])}</div>'
+                )
+            elif story["summary"]:
+                summary = f'<div class="news-summary blurb">{html.escape(story["summary"])}</div>'
+            else:
+                summary = ""
+            cards += (
+                f'<div class="news-card">{image}<div>'
+                f'<div class="news-title"><a href="{html.escape(story["url"])}" target="_blank" rel="noopener">'
+                f'{html.escape(story["title"])}</a></div>'
+                f'<div class="news-meta">{html.escape(story["provider"])} · {time_ago(story["published"])}</div>'
+                f"{summary}</div></div>"
+            )
+        st.markdown(cards, unsafe_allow_html=True)
+        note = "Headlines from Yahoo Finance, newest first. Links open in a new tab."
+        if ai_summaries:
+            note += " AI summaries are written by Claude from each article and may contain mistakes."
+        st.markdown(f'<p class="source-note">{note}</p>', unsafe_allow_html=True)
+        if ai_error and ai_error != "no_key":
+            st.caption(f"⚠️ {ai_error}")
+
+    components.html(
+        """<script>
+        // Scroll down to the news after the page reloads. Try a few times,
+        // because the charts above can still be drawing and push it down.
+        [300, 900, 1800].forEach(function (delay) {
+            setTimeout(function () {
+                var target = window.parent.document.getElementById("sector-news");
+                if (target) target.scrollIntoView({behavior: delay === 300 ? "smooth" : "auto", block: "start"});
+            }, delay);
+        });
+        </script>""",
+        height=0,
+    )
+
 
 # --------------------------------------------------------------------------
 # 4. S&P 500 line chart
