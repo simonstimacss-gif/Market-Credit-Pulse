@@ -312,6 +312,24 @@ def _download_if_due() -> None:
         _download_lock.release()
 
 
+_columns_checked = False
+
+
+def _missing_series() -> bool:
+    """
+    True if the saved files lack a ticker or FRED series this code expects,
+    e.g. a series added in an update. Checked once per server start, so a
+    series FRED can't supply doesn't trigger a download on every visit.
+    """
+    global _columns_checked
+    if _columns_checked or not PRICES_CSV.exists():
+        return False
+    _columns_checked = True
+    price_cols = set(pd.read_csv(PRICES_CSV, nrows=0).columns)
+    fred_cols = set(pd.read_csv(FRED_CSV, nrows=0).columns) if FRED_CSV.exists() else set()
+    return not set(TICKERS) <= price_cols or not set(FRED_SERIES) <= fred_cols
+
+
 def ensure_fresh_data() -> None:
     """
     Make sure the saved data exists and is recent.
@@ -323,9 +341,10 @@ def ensure_fresh_data() -> None:
       new data on the next load.
     Failed attempts wait 30 minutes before trying again.
     """
-    if not PRICES_CSV.exists():
+    missing_series = _missing_series()
+    if not PRICES_CSV.exists() or missing_series:
         with _download_lock:  # if a download is already running, wait for it
-            if not PRICES_CSV.exists():
+            if not PRICES_CSV.exists() or missing_series:
                 try:
                     download_all()
                 except Exception as error:
@@ -336,6 +355,16 @@ def ensure_fresh_data() -> None:
     stale = len(files) < 2 or missed_close or max(_hours_old(f) for f in files) > REFRESH_AFTER_HOURS
     if stale and time.time() - _last_attempt > 30 * 60:
         threading.Thread(target=_download_if_due, daemon=True).start()
+
+
+def data_version() -> tuple[float, float]:
+    """
+    Make sure the data is there and recent, then return the files' save
+    times. Pages pass this to their cached loader, so the cache refreshes the
+    moment new data lands instead of holding the old copy for an hour.
+    """
+    ensure_fresh_data()
+    return tuple(f.stat().st_mtime if f.exists() else 0.0 for f in (PRICES_CSV, FRED_CSV))
 
 
 def load_saved_data(refresh: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:

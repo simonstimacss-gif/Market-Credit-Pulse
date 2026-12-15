@@ -20,7 +20,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data import load_saved_data
+from data import data_version, load_saved_data
 from style import CHART_CONFIG, CHART_LAYOUT, GREEN, MUTED, NAVY, RED
 
 st.set_page_config(page_title="Commentary | Market & Credit Pulse", layout="wide")
@@ -111,11 +111,11 @@ def first_sentence(text: str) -> str:
 # --------------------------------------------------------------------------
 
 @st.cache_data(ttl=3600)
-def get_data():
-    return load_saved_data()
+def get_data(version: tuple):
+    return load_saved_data(refresh=False)
 
 
-prices, fred = get_data()
+prices, fred = get_data(data_version())
 if prices.empty or fred.empty:
     get_data.clear()  # charts are skipped this time; don't keep an empty result for an hour
 

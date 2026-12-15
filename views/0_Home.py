@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data import calculate_changes, load_saved_data, stock_date
+from data import calculate_changes, data_version, load_saved_data, stock_date
 from style import CHART_CONFIG, CHART_LAYOUT, GREEN, MUTED, NAVY, RED, apply_style
 
 st.set_page_config(page_title="Market & Credit Pulse", layout="wide")
@@ -71,14 +71,14 @@ st.markdown(
 
 
 @st.cache_data(ttl=3600)
-def get_data():
-    prices, fred = load_saved_data()
+def get_data(version: tuple):
+    prices, fred = load_saved_data(refresh=False)
     price_chg = calculate_changes(prices, "percent") if not prices.empty else pd.DataFrame()
     fred_chg = calculate_changes(fred, "points") if not fred.empty else pd.DataFrame()
     return prices, fred, price_chg, fred_chg
 
 
-prices, fred, price_chg, fred_chg = get_data()
+prices, fred, price_chg, fred_chg = get_data(data_version())
 
 if prices.empty or fred.empty:
     get_data.clear()  # don't keep an empty result for an hour

@@ -2,7 +2,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data import calculate_changes, load_saved_data
+from data import calculate_changes, data_version, load_saved_data
 from style import (
     AMBER, CHART_CONFIG, CHART_LAYOUT, GREEN, GRID, NAVY, RED,
     apply_style, explain, pct_cell, section,
@@ -17,11 +17,11 @@ apply_style()
 
 
 @st.cache_data(ttl=3600)
-def get_data() -> tuple[pd.DataFrame, pd.DataFrame]:
-    return load_saved_data()
+def get_data(version: tuple) -> tuple[pd.DataFrame, pd.DataFrame]:
+    return load_saved_data(refresh=False)
 
 
-prices, fred = get_data()
+prices, fred = get_data(data_version())
 if fred.empty:
     st.title("Rates & Credit")
     get_data.clear()  # don't keep an empty result for an hour
@@ -62,10 +62,15 @@ CARDS = [
     ("BAMLC0A0CM", "IG Spread", "inverse"),
     ("BAMLH0A0HYM2", "HY Spread", "inverse"),
 ]
+# Show only cards that have data, so a missing series never shows "n/a".
+# If the effective Fed funds rate is missing, show the Fed's target range.
+has_range = {"DFEDTARU", "DFEDTARL"} <= set(fred_changes.index)
+CARDS = [c for c in CARDS if c[0] in fred_changes.index or (c[0] == "DFF" and has_range)]
 cards = st.columns(len(CARDS))
 for column, (code, label, delta_color) in zip(cards, CARDS):
-    if code not in fred_changes.index:
-        column.metric(label, "n/a")
+    if code not in fred_changes.index:  # Fed funds fallback
+        lo, hi = fred_changes.loc["DFEDTARL", "Latest"], fred_changes.loc["DFEDTARU", "Latest"]
+        column.metric("Fed Funds Target", f"{lo:.2f}–{hi:.2f}%")
         continue
     row = fred_changes.loc[code]
     weekly = row["Weekly (pp)"]

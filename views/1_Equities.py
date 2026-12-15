@@ -8,7 +8,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 import yfinance as yf
 
-from data import calculate_changes, load_saved_data, stock_date
+from data import calculate_changes, data_version, load_saved_data, stock_date
 from summaries import summarize_stories
 
 st.set_page_config(page_title="Equities | Market & Credit Pulse", page_icon="📈", layout="wide")
@@ -143,12 +143,12 @@ def section(title: str) -> None:
 # --------------------------------------------------------------------------
 
 @st.cache_data(ttl=3600)
-def get_prices() -> pd.DataFrame:
-    prices, _ = load_saved_data()
+def get_prices(version: tuple) -> pd.DataFrame:
+    prices, _ = load_saved_data(refresh=False)
     return prices
 
 
-prices = get_prices()
+prices = get_prices(data_version())
 if prices.empty:
     st.title("Equities")
     get_prices.clear()  # don't keep an empty result for an hour
