@@ -44,7 +44,10 @@ PRICE_PER_M_OUTPUT = 0.50
 DAILY_BUDGET_USD = 0.10
 
 MAX_ARTICLE_CHARS = 4000  # enough for the gist, keeps each request cheap
-MAX_OUTPUT_TOKENS = 3000  # 8 summaries + takeaways need ~1,500
+# Claude's thinking counts toward this limit too. 3,000 was too tight: the
+# answer got cut off mid-JSON. 8,000 leaves plenty of room and still costs
+# at most 0.4 cents.
+MAX_OUTPUT_TOKENS = 8000
 SPEND_FILE = PROJECT_DIR / "data" / "ai_spend.json"
 
 SYSTEM_PROMPT = """You write news summaries for "Market & Credit Pulse", a weekly markets \
@@ -276,6 +279,11 @@ def summarize_stories(stories: list[dict], asset_name: str) -> tuple[dict[str, d
         return results, f"The AI summary service returned an error ({error.status_code})."
     except anthropic.APIConnectionError:
         return results, "Couldn't reach the AI summary service. Check your internet connection."
+    except Exception:
+        # The reply came back but wasn't valid (usually cut off). We were still
+        # billed for it, so count the worst case against today's budget.
+        _record_spend(_worst_case_cost(prompt))
+        return results, "The AI summaries didn't come through this time. Showing Yahoo's blurbs instead."
 
     _record_spend(_cost_of(response.usage))
 

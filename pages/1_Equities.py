@@ -436,7 +436,11 @@ if selected_sector:
     ai_summaries, ai_error = {}, None
     if stories:
         with st.spinner("Writing plain-English summaries..."):
-            ai_summaries, ai_error = get_ai_summaries(tuple(stories_key(stories)), f"the {name} sector")
+            try:
+                ai_summaries, ai_error = get_ai_summaries(tuple(stories_key(stories)), f"the {name} sector")
+            except Exception:
+                # Never let a summary problem break the page.
+                ai_summaries, ai_error = {}, "The AI summaries didn't come through this time. Showing Yahoo's blurbs instead."
 
     if not stories:
         st.info(f"No {name} headlines from Yahoo Finance this week. Try again later.")
