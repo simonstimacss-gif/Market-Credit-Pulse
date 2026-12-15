@@ -1,21 +1,277 @@
+import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
+from data import calculate_changes, load_saved_data
+from style import (
+    AMBER, CHART_CONFIG, CHART_LAYOUT, GREEN, GRID, NAVY, RED,
+    apply_style, explain, pct_cell, section,
+)
+
 st.set_page_config(page_title="Rates & Credit | Market & Credit Pulse", page_icon="🏦", layout="wide")
+apply_style()
+
+# --------------------------------------------------------------------------
+# Data
+# --------------------------------------------------------------------------
+
+
+@st.cache_data(ttl=3600)
+def get_data() -> tuple[pd.DataFrame, pd.DataFrame]:
+    return load_saved_data()
+
+
+prices, fred = get_data()
+if fred.empty:
+    st.title("Rates & Credit")
+    st.warning("No FRED data yet. Run `python data.py` in the project folder, then refresh this page.")
+    st.stop()
+
+fred_changes = calculate_changes(fred, "points")
+latest_date = fred[["DGS2", "DGS10", "BAMLC0A0CM", "BAMLH0A0HYM2"]].dropna(how="all").index.max()
+
+
+def series(name: str) -> pd.Series:
+    return fred[name].dropna() if name in fred else pd.Series(dtype=float)
+
+
+# --------------------------------------------------------------------------
+# Header
+# --------------------------------------------------------------------------
 
 st.title("Rates & Credit")
+st.markdown(
+    f'<div class="week-ending">Week ending {latest_date:%B} {latest_date.day}, {latest_date.year}</div>',
+    unsafe_allow_html=True,
+)
 
+# --------------------------------------------------------------------------
+# 1. Metric cards
+# --------------------------------------------------------------------------
 
-def get_fred_key():
-    """Read the FRED API key from .streamlit/secrets.toml (never hard-code it)."""
-    key = st.secrets.get("FRED_API_KEY", "")
-    if not key or key == "paste-your-key-here":
-        return None
-    return key
+section("Rates and spreads this week")
+CARDS = [
+    # (FRED id, label, delta color)
+    # Yields moving up or down isn't simply good or bad, so they're shown in gray.
+    ("DGS2", "2-Year Yield", "off"),
+    ("DGS10", "10-Year Yield", "off"),
+    ("T10Y2Y", "Yield Curve (10y−2y)", "off"),
+    # Wider credit spreads mean more perceived risk, so increases show in red.
+    ("BAMLC0A0CM", "IG Spread", "inverse"),
+    ("BAMLH0A0HYM2", "HY Spread", "inverse"),
+]
+cards = st.columns(len(CARDS))
+for column, (code, label, delta_color) in zip(cards, CARDS):
+    if code not in fred_changes.index:
+        column.metric(label, "n/a")
+        continue
+    row = fred_changes.loc[code]
+    weekly = row["Weekly (pp)"]
+    column.metric(
+        label=label,
+        value=f"{row['Latest']:.2f}%",
+        delta=None if pd.isna(weekly) else f"{weekly:+.2f} pp w/w",
+        delta_color=delta_color,
+    )
 
+# --------------------------------------------------------------------------
+# 2. Credit spreads, last 2 years
+# --------------------------------------------------------------------------
 
-if get_fred_key():
-    st.success("FRED API key found.")
+section("Corporate credit spreads, last 2 years")
+ig, hy = series("BAMLC0A0CM"), series("BAMLH0A0HYM2")
+two_years_ago = latest_date - pd.DateOffset(years=2)
+ig, hy = ig[ig.index >= two_years_ago], hy[hy.index >= two_years_ago]
+
+spread_chart = go.Figure()
+spread_chart.add_trace(go.Scatter(
+    x=hy.index, y=hy.values, name="High-yield", mode="lines",
+    line=dict(color=RED, width=2), hovertemplate="High-yield: %{y:.2f}%<extra></extra>",
+))
+spread_chart.add_trace(go.Scatter(
+    x=ig.index, y=ig.values, name="Investment-grade", mode="lines",
+    line=dict(color=NAVY, width=2), hovertemplate="Investment-grade: %{y:.2f}%<extra></extra>",
+))
+spread_chart.update_layout(
+    **{**CHART_LAYOUT, "margin": dict(l=0, r=8, t=30, b=4)},  # room for the legend on top
+    height=320,
+    hovermode="x unified",
+    legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="left", x=0),
+    xaxis=dict(showgrid=False, tickformat="%b %Y", nticks=6, fixedrange=True),
+    yaxis=dict(gridcolor=GRID, ticksuffix="%", rangemode="tozero", fixedrange=True, automargin=True),
+)
+st.plotly_chart(spread_chart, use_container_width=True, config=CHART_CONFIG)
+explain(
+    "A spread is the extra yield companies pay over Treasuries to borrow. "
+    "When it widens, investors are demanding more pay for the risk of default."
+)
+
+# --------------------------------------------------------------------------
+# 3. Yield curve, last 5 years, inversions shaded
+# --------------------------------------------------------------------------
+
+section("Yield curve (10-year minus 2-year), last 5 years")
+curve = series("T10Y2Y")
+curve = curve[curve.index >= latest_date - pd.DateOffset(years=5)]
+
+curve_chart = go.Figure()
+# Red shading wherever the curve was below zero (inverted).
+curve_chart.add_trace(go.Scatter(
+    x=curve.index, y=curve.clip(upper=0).values, mode="lines", line=dict(width=0),
+    fill="tozeroy", fillcolor="rgba(198, 40, 40, 0.18)", hoverinfo="skip", name="Inverted",
+))
+curve_chart.add_trace(go.Scatter(
+    x=curve.index, y=curve.values, mode="lines", line=dict(color=NAVY, width=2),
+    hovertemplate="%{x|%b %d, %Y}: %{y:+.2f} pp<extra></extra>", name="10y − 2y",
+))
+curve_chart.add_hline(y=0, line=dict(color="#9aa3b0", width=1))
+inverted = curve[curve < 0]
+if not inverted.empty:
+    middle = inverted.index[len(inverted) // 2]
+    curve_chart.add_annotation(
+        x=middle, y=inverted.min(), text="Inverted", showarrow=False,
+        yshift=-12, font=dict(color=RED, size=12),
+    )
+curve_chart.update_layout(
+    **CHART_LAYOUT,
+    height=320,
+    showlegend=False,
+    hovermode="x",
+    xaxis=dict(showgrid=False, tickformat="%Y", nticks=6, fixedrange=True),
+    yaxis=dict(gridcolor=GRID, ticksuffix=" pp", zeroline=False, fixedrange=True, automargin=True),
+)
+st.plotly_chart(curve_chart, use_container_width=True, config=CHART_CONFIG)
+explain(
+    "Normally long-term rates are higher than short-term rates. When the curve dips below zero "
+    "(shaded red), it has often come before a recession."
+)
+
+# --------------------------------------------------------------------------
+# 4. Credit stress gauge
+# --------------------------------------------------------------------------
+
+section("Credit stress gauge")
+hy_all = series("BAMLH0A0HYM2")
+history = hy_all[hy_all.index >= latest_date - pd.DateOffset(years=5)]
+years_covered = (history.index.max() - history.index.min()).days / 365.25
+
+if history.empty:
+    st.info("No high-yield spread data yet.")
 else:
-    st.warning("No FRED API key yet. Add it to .streamlit/secrets.toml (see the README).")
+    today = history.iloc[-1]
+    percentile = (history <= today).mean() * 100
+    if percentile < 25:
+        level, level_color = "Low", GREEN
+    elif percentile <= 75:
+        level, level_color = "Normal", AMBER
+    else:
+        level, level_color = "Elevated", RED
 
-st.info("Coming soon: Treasury yields and credit spreads (via FRED).")
+    gauge = go.Figure(go.Indicator(
+        mode="gauge+number",
+        value=percentile,
+        number=dict(suffix="th pct", font=dict(size=34, color=level_color), valueformat=".0f"),
+        gauge=dict(
+            axis=dict(range=[0, 100], tickvals=[0, 25, 50, 75, 100], tickfont=dict(size=11)),
+            bar=dict(color="#2b2f36", thickness=0.25),
+            steps=[
+                dict(range=[0, 25], color="rgba(46, 125, 50, 0.25)"),
+                dict(range=[25, 75], color="rgba(183, 121, 31, 0.22)"),
+                dict(range=[75, 100], color="rgba(198, 40, 40, 0.25)"),
+            ],
+            borderwidth=0,
+        ),
+        title=dict(text=f"<b style='color:{level_color}'>{level}</b>", font=dict(size=20)),
+        domain=dict(x=[0, 1], y=[0, 1]),
+    ))
+    gauge.update_layout(**{**CHART_LAYOUT, "margin": dict(l=20, r=20, t=50, b=0)}, height=250)
+    st.plotly_chart(gauge, use_container_width=True, config=CHART_CONFIG)
+    explain(
+        f"Today's high-yield spread of {today:.2f}% is wider than {percentile:.0f}% of days over the last "
+        f"{years_covered:.0f} years (FRED shares {years_covered:.0f} years of this series). "
+        "Below 25th = Low stress, 25th–75th = Normal, above 75th = Elevated."
+    )
+
+# --------------------------------------------------------------------------
+# 5. Bond and bank ETFs
+# --------------------------------------------------------------------------
+
+section("Bond and bank ETFs")
+ETFS = {
+    "LQD": "Investment-grade bonds",
+    "HYG": "High-yield bonds",
+    "KRE": "Regional banks",
+    "KBE": "Banks",
+}
+if prices.empty:
+    st.info("No price data yet. Run `python data.py`.")
+else:
+    etf_changes = calculate_changes(prices, "percent")
+    rows_html = ""
+    for ticker, name in ETFS.items():
+        if ticker not in etf_changes.index:
+            continue
+        row = etf_changes.loc[ticker]
+        rows_html += (
+            f'<tr><td>{ticker}<span class="sub">{name}</span></td>'
+            f'<td class="hide-mobile">{row["Latest"]:,.2f}</td>'
+            f"{pct_cell(row['Weekly (%)'])}{pct_cell(row['Monthly (%)'])}{pct_cell(row['YTD (%)'])}</tr>"
+        )
+    st.markdown(
+        f"""
+        <table class="perf-table">
+          <thead><tr><th>ETF</th><th class="hide-mobile">Last</th><th>1 Wk</th><th>1 Mo</th><th>YTD</th></tr></thead>
+          <tbody>{rows_html}</tbody>
+        </table>
+        """,
+        unsafe_allow_html=True,
+    )
+    explain(
+        "Bond ETF prices fall when yields or spreads rise. Bank stocks are a quick read on how "
+        "markets feel about lending and loan losses."
+    )
+
+# --------------------------------------------------------------------------
+# 6. Senior Loan Officer Survey
+# --------------------------------------------------------------------------
+
+section("Banks tightening business loan standards (Senior Loan Officer Survey)")
+sloos = series("DRTSCILM")
+if sloos.empty:
+    st.info("No survey data yet.")
+else:
+    labels = [f"{d.year} Q{(d.month - 1) // 3 + 1}" for d in sloos.index]
+    survey_chart = go.Figure(go.Bar(
+        x=labels,
+        y=sloos.values,
+        marker_color=[RED if v > 0 else GREEN for v in sloos.values],
+        text=[f"{v:+.0f}" for v in sloos.values],
+        textposition="outside",
+        textfont=dict(size=11),
+        cliponaxis=False,
+        hovertemplate="%{x}: %{y:+.1f}% net tightening<extra></extra>",
+    ))
+    survey_chart.update_layout(
+        **CHART_LAYOUT,
+        height=320,
+        showlegend=False,
+        bargap=0.25,
+        xaxis=dict(showgrid=False, tickangle=-45, fixedrange=True, nticks=12),
+        yaxis=dict(
+            gridcolor=GRID, ticksuffix="%", zeroline=True, zerolinecolor="#9aa3b0",
+            fixedrange=True, automargin=True,
+            range=[min(0, sloos.min()) * 1.2 - 5, max(0, sloos.max()) * 1.15 + 5],
+        ),
+    )
+    st.plotly_chart(survey_chart, use_container_width=True, config=CHART_CONFIG)
+    explain(
+        "The share of banks making it harder for businesses to borrow, minus those making it easier. "
+        "Red bars mean credit is getting tighter; green means it's loosening."
+    )
+
+st.markdown(
+    f'<p class="source-note">Source: Federal Reserve Bank of St. Louis (FRED); ICE BofA option-adjusted '
+    f"spreads; Federal Reserve Senior Loan Officer Survey; ETF prices from Yahoo Finance. Data as of "
+    f"{latest_date:%Y-%m-%d}. Weekly change is in percentage points (pp). Not investment advice.</p>",
+    unsafe_allow_html=True,
+)
