@@ -5,9 +5,25 @@ This file sets up what every page shares: the logo, the navigation bar
 across the top, and the footer. The pages themselves live in views/.
 """
 
+import importlib
+import os
+import sys
 from datetime import date
 
 import streamlit as st
+
+# When new code is pushed, Streamlit Cloud reruns the pages but can keep the
+# old copy of the site's own helper modules in memory, so a page asking for a
+# new name gets an ImportError. Reload any helper whose file has changed since
+# it was loaded (the entry file runs before every page, so this always runs first).
+for _name in ("style", "data", "summaries"):
+    _module = sys.modules.get(_name)
+    if _module is None:
+        continue
+    _mtime = os.path.getmtime(_module.__file__)
+    if getattr(_module, "_loaded_mtime", None) != _mtime:
+        _module = importlib.reload(_module)
+        _module._loaded_mtime = _mtime
 
 st.set_page_config(
     page_title="Market & Credit Pulse",
