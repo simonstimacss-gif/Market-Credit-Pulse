@@ -2,7 +2,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data import calculate_changes, data_version, load_saved_data
+from data import calculate_changes, data_version, load_saved_data, stock_date
 from style import (
     AMBER, CHART_CONFIG, CHART_LAYOUT, GREEN, GRID, NAVY, RED,
     apply_style, explain, pct_cell, section,
@@ -97,7 +97,8 @@ for column, (code, label, delta_color) in zip(cards, CARDS):
     weekly = row["Weekly (pp)"]
     column.metric(
         label=label,
-        value=f"{row['Latest']:.2f}%",
+        # The yield curve is a gap between two yields, so it's in pp like its change.
+        value=f"{row['Latest']:+.2f} pp" if code == "T10Y2Y" else f"{row['Latest']:.2f}%",
         delta=None if pd.isna(weekly) else f"{weekly:+.2f} pp w/w",
         delta_color=delta_color,
     )
@@ -265,6 +266,12 @@ ETFS = {
 if prices.empty:
     st.info("Price data couldn't load just now. Please refresh this page in a minute.")
 else:
+    etf_date = stock_date(prices)
+    st.markdown(
+        f'<p style="font-size:0.85rem;color:#5b6573;margin:-4px 0 6px 0">ETF prices through the '
+        f"{etf_date:%B} {etf_date.day} close (stock market dates run ahead of the rate data above).</p>",
+        unsafe_allow_html=True,
+    )
     etf_changes = calculate_changes(prices, "percent")
     rows_html = ""
     for ticker, name in ETFS.items():
@@ -332,6 +339,8 @@ st.markdown(
     f'<p class="source-note">Source: Federal Reserve Bank of St. Louis (FRED); ICE BofA option-adjusted '
     f"spreads; Federal Reserve (fed funds target range, Senior Loan Officer Survey) via FRED; Federal Reserve FOMC "
     f"meeting calendar; CME FedWatch odds as reported by Reuters; ETF prices from Yahoo Finance. Data as of "
-    f"{latest_date:%Y-%m-%d}. Weekly change is in percentage points (pp). Not investment advice.</p>",
+    f"{latest_date:%Y-%m-%d} for rates and credit"
+    + (f", {stock_date(prices):%Y-%m-%d} close for ETF prices" if not prices.empty else "")
+    + ". Weekly change is in percentage points (pp). Not investment advice.</p>",
     unsafe_allow_html=True,
 )

@@ -49,6 +49,8 @@ st.markdown(
         line-height: 1.6;
     }
     .site-footer b { color: #2b2f36; }
+    .site-footer a { color: #1f4e79; text-decoration: none; }
+    .site-footer a:hover { text-decoration: underline; }
     .site-footer .cols { display: flex; flex-wrap: wrap; gap: 8px 36px; justify-content: space-between; }
     @media (max-width: 640px) {
         .block-container { padding-top: 4.2rem !important; }
@@ -73,7 +75,8 @@ st.markdown(
     f"""
     <div class="site-footer">
       <div class="cols">
-        <div><b>Market &amp; Credit Pulse</b><br>A weekly recap of stocks, rates and credit, written by a finance student.</div>
+        <div><b>Market &amp; Credit Pulse</b><br>A weekly recap of stocks, rates and credit, written by a finance student.<br>
+        By <b>Simon Stimac</b> &middot; <a href="https://www.linkedin.com/in/simon-stimac-7b885533a" target="_blank" rel="noopener">LinkedIn</a></div>
         <div>Data: Yahoo Finance, the Federal Reserve Bank of St. Louis (FRED) and the Federal Reserve.<br>
         Not investment advice. &copy; {date.today().year} Market &amp; Credit Pulse.</div>
       </div>
