@@ -84,6 +84,14 @@ st.markdown(
     .news-title a:hover {{ color: {NAVY}; text-decoration: underline; }}
     .news-meta {{ font-size: 0.78rem; color: #7a8494; margin: 3px 0 4px 0; }}
     .news-summary {{ font-size: 0.88rem; color: #3d4652; line-height: 1.45; }}
+    .takeaway {{
+        margin-top: 8px; padding: 8px 10px; background: #f6f9fc; border-left: 3px solid {NAVY};
+        border-radius: 0 4px 4px 0; font-size: 0.86rem; color: #2b2f36; line-height: 1.4;
+    }}
+    .takeaway-label {{
+        display: block; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.05em;
+        text-transform: uppercase; color: {NAVY}; margin-bottom: 2px;
+    }}
     .ai-tag {{
         display: inline-block; font-size: 0.66rem; font-weight: 600; letter-spacing: 0.05em;
         color: {NAVY}; background: #eaf1f8; border-radius: 3px; padding: 1px 5px; margin-right: 6px;
@@ -440,9 +448,12 @@ if selected_sector:
                 if story["thumbnail"] else ""
             )
             if story["url"] in ai_summaries:
+                ai = ai_summaries[story["url"]]
                 summary = (
                     f'<div class="news-summary"><span class="ai-tag">AI SUMMARY</span>'
-                    f'{html.escape(ai_summaries[story["url"]])}</div>'
+                    f'{html.escape(ai["summary"])}</div>'
+                    f'<div class="takeaway"><span class="takeaway-label">🎓 Key student takeaway</span>'
+                    f'{html.escape(ai["takeaway"])}</div>'
                 )
             elif story["summary"]:
                 summary = f'<div class="news-summary blurb">{html.escape(story["summary"])}</div>'

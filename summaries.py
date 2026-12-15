@@ -43,7 +43,13 @@ For each article, write a summary of 2-3 short sentences (under 60 words) that s
 happened and why it matters for that market. Explain any jargon in plain words. Stay \
 neutral and factual: report what the article says, do not give investment advice or your \
 own predictions. If the article text is missing or cut off, summarize from the headline \
-and blurb, and do not invent numbers or quotes."""
+and blurb, do not invent numbers or quotes, and do not mention that the text was \
+missing or cut off.
+
+Then add one "key student takeaway": a single sentence (under 30 words) naming the finance \
+concept the story illustrates and what a student should learn from it, for example how \
+oil supply shocks feed into energy company profits, or why rising yields pressure growth \
+stocks. Teach the idea; do not tell anyone to buy or sell."""
 
 
 # --------------------------------------------------------------------------
@@ -115,14 +121,18 @@ def fetch_article_text(url: str) -> str:
 # Cache on disk
 # --------------------------------------------------------------------------
 
-def _load_cache() -> dict[str, str]:
+def _load_cache() -> dict[str, dict]:
+    """Saved summaries: {article url: {"summary": ..., "takeaway": ...}}."""
     try:
-        return json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+        cache = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
     except Exception:
         return {}
+    # Older entries were plain summary strings with no takeaway: drop them so
+    # those articles get re-summarized with a takeaway.
+    return {url: v for url, v in cache.items() if isinstance(v, dict) and v.get("takeaway")}
 
 
-def _save_cache(cache: dict[str, str]) -> None:
+def _save_cache(cache: dict[str, dict]) -> None:
     try:
         CACHE_FILE.parent.mkdir(exist_ok=True)
         CACHE_FILE.write_text(json.dumps(cache, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -137,15 +147,16 @@ def _save_cache(cache: dict[str, str]) -> None:
 class ArticleSummary(BaseModel):
     article_number: int
     summary: str
+    takeaway: str
 
 
 class SummaryBatch(BaseModel):
     summaries: list[ArticleSummary]
 
 
-def summarize_stories(stories: list[dict], asset_name: str) -> tuple[dict[str, str], str | None]:
+def summarize_stories(stories: list[dict], asset_name: str) -> tuple[dict[str, dict], str | None]:
     """
-    Return ({article url: summary}, error message or None).
+    Return ({article url: {"summary": ..., "takeaway": ...}}, error message or None).
 
     Only articles not already in data/summaries.json are sent to Claude.
     """
@@ -176,7 +187,7 @@ def summarize_stories(stories: list[dict], asset_name: str) -> tuple[dict[str, s
         )
     prompt = (
         f"These are this week's news articles about {asset_name}. "
-        f"Write one summary per article, using its article number.\n\n" + "\n\n".join(blocks)
+        f"Write one summary and one key student takeaway per article, using its article number.\n\n" + "\n\n".join(blocks)
     )
 
     client = anthropic.Anthropic(api_key=api_key)
@@ -206,7 +217,7 @@ def summarize_stories(stories: list[dict], asset_name: str) -> tuple[dict[str, s
     for item in response.parsed_output.summaries:
         if 1 <= item.article_number <= len(to_do):
             url = to_do[item.article_number - 1]["url"]
-            cache[url] = item.summary.strip()
+            cache[url] = {"summary": item.summary.strip(), "takeaway": item.takeaway.strip()}
             results[url] = cache[url]
     _save_cache(cache)
     return results, None
