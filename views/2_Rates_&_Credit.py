@@ -49,7 +49,7 @@ st.markdown(
 # 1. Metric cards
 # --------------------------------------------------------------------------
 
-section("Rates and spreads this week")
+section("Rates and spreads, past week")
 CARDS = [
     # (FRED id, label, delta color)
     # Yields moving up or down isn't simply good or bad, so they're shown in gray.

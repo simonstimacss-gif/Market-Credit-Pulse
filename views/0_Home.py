@@ -212,7 +212,7 @@ lead, side = st.columns([1.75, 1], gap="large")
 with lead:
     with st.container(key="lead"):
         st.markdown(
-            f'<div class="kicker">This week</div><div class="headline">{headline}</div>'
+            f'<div class="kicker">The past week</div><div class="headline">{headline}</div>'
             f'<div class="dek">{dek}</div><div class="story"><p>{stocks_p}</p><p>{rates_p}</p><p>{credit_p}</p></div>',
             unsafe_allow_html=True,
         )
@@ -300,7 +300,7 @@ eq_fig.update_xaxes(ticksuffix="%", showgrid=True, gridcolor=RULE, zeroline=True
 n_down = sum(1 for v in sector_moves.values() if v < 0)
 n_sec = len(sector_moves)
 eq_point = (
-    (f"Every sector fell this week. " if n_down == n_sec else f"{n_down} of {n_sec} sectors fell this week. ")
+    (f"Every sector fell over the past week. " if n_down == n_sec else f"{n_down} of {n_sec} sectors fell over the past week. ")
     + f"{worst} was hit hardest ({sector_moves[worst]:+.1f}%), and {best} "
     + ("fell the least" if sector_moves[best] < 0 else "did best")
     + f" ({sector_moves[best]:+.1f}%)."
@@ -347,7 +347,7 @@ else:
 cm_point += "My take on why, and what I'm watching next."
 
 ISSUE = [
-    ("issue_eq", "Equities", "Sectors this week", eq_fig, eq_point, "views/1_Equities.py"),
+    ("issue_eq", "Equities", "Sectors, past week", eq_fig, eq_point, "views/1_Equities.py"),
     ("issue_rc", "Rates & Credit", "Treasury yields, past 12 months", rc_fig, rc_point, "views/2_Rates_&_Credit.py"),
     ("issue_cm", "Commentary", "The week across markets", cm_fig, cm_point, "views/3_Commentary.py"),
 ]

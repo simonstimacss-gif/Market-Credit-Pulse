@@ -225,7 +225,7 @@ def _fetch_raw_news(ticker: str) -> list:
 @st.cache_data(ttl=60 * 60 * 26, show_spinner=False)
 def get_news(tickers: tuple[str, ...], day: str, days: int = 7, limit: int = 8) -> list[dict]:
     """
-    This week's headlines for a sector from Yahoo Finance, combining the news
+    The past 7 days of headlines for a sector from Yahoo Finance, combining the news
     feeds of the sector ETF and its biggest companies.
 
     Refreshed once a day: `day` is today's date, so the cached list is reused
@@ -318,7 +318,7 @@ st.markdown(
 # 1. Metric cards
 # --------------------------------------------------------------------------
 
-section("Major indexes this week")
+section("Major indexes, past week")
 cards = st.columns(5)
 for column, ticker in zip(cards, INDEXES + ["^VIX"]):
     if ticker not in changes.index:
@@ -411,7 +411,7 @@ sector_chart.update_layout(
     dragmode=False,
 )
 st.plotly_chart(sector_chart, use_container_width=True, config=CHART_CONFIG)
-st.markdown('<div class="chart-hint">Pick a sector for this week\'s headlines and AI summaries.</div>', unsafe_allow_html=True)
+st.markdown('<div class="chart-hint">Pick a sector for the latest headlines from the past 7 days, with AI summaries.</div>', unsafe_allow_html=True)
 
 # One button per sector, best to worst like the chart. Tapping one opens its
 # news below; tapping it again closes it.
@@ -433,7 +433,7 @@ if selected_sector:
     name = SECTOR_FULL_NAMES[selected_sector]
     st.markdown('<div id="sector-news"></div>', unsafe_allow_html=True)
     st.markdown(
-        f'<div class="section-title news-head"><span>{name} sector: top headlines this week</span></div>'
+        f'<div class="section-title news-head"><span>{name} sector: latest headlines, past 7 days</span></div>'
         f'<div class="chart-hint">Headlines and summaries refresh once a day. Updated {datetime.now():%B} {datetime.now().day}.</div>',
         unsafe_allow_html=True,
     )
@@ -449,7 +449,7 @@ if selected_sector:
                 ai_summaries, ai_error = {}, "The AI summaries didn't come through this time. Showing Yahoo's blurbs instead."
 
     if not stories:
-        st.info(f"No {name} headlines from Yahoo Finance this week. Try again later.")
+        st.info(f"No {name} headlines from Yahoo Finance in the past 7 days. Try again later.")
     else:
         cards = ""
         for story in stories:
