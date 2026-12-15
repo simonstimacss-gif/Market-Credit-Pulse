@@ -157,7 +157,7 @@ spread_verb = "widen" if hy_w > 0 else "tighten"
 headline = f"Stocks {stock_verb} {abs(sp_w):.1f}% as high-yield spreads {spread_verb} to {hy:.2f}%"
 dek = (
     f"The 10-year Treasury yield {pct_word(ten_w)} to {ten:.2f}%, and credit stress is {stress}: "
-    f"the high-yield spread is wider than {pctile:.0f}% of days in the data we have."
+    f"the high-yield spread is wider than {pctile:.0f}% of days over the past three years."
 )
 
 stocks_p = f"<b>Stocks.</b> The S&amp;P 500 {pct_word(sp_w)} {abs(sp_w):.1f}% on the week."
@@ -347,7 +347,7 @@ rc_fig = mini_layout(rc_fig, height=210, showlegend=True, hovermode="x unified",
 rc_fig.update_xaxes(tickformat="%b", linecolor=INK)
 rc_fig.update_yaxes(ticksuffix="%", tickformat=".1f")
 rc_point = (
-    f"Credit stress is {stress}: the high-yield spread of {hy:.2f}% is wider than {pctile:.0f}% of days on record here. "
+    f"Credit stress is {stress}: the high-yield spread of {hy:.2f}% is wider than {pctile:.0f}% of days over the past three years. "
     f"The 10-year yield sits {curve:+.2f} pp above the 2-year."
 )
 

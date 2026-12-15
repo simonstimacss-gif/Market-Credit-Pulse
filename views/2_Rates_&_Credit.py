@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -58,15 +61,24 @@ FOMC_DECISIONS = [
     "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09",
     "2027-07-28", "2027-09-15", "2027-11-17", "2028-01-26",
 ]
-# Market expectation for the next decision. Update it by hand when you write
-# the weekly commentary; it is only shown for the meeting it refers to.
-FED_OUTLOOK = {
-    "meeting": "2027-01-27",
-    "text": "Futures markets priced about a 69% chance of another 25 bp hike",
-    "source": "CME FedWatch via Reuters",
-    "source_url": "https://finance.yahoo.com/economy/policy/articles/factbox-wall-st-brokerages-expect-122155060.html",
-    "as_of": "Dec 11",
-}
+# Market expectation for the next decision comes from the newest weekly
+# commentary, from a hidden line like this at the bottom of the .md file:
+#   <!-- fed-odds: 69% chance of another 25 bp hike | meeting=2027-01-27 |
+#        source=CME FedWatch via Reuters | as_of=Dec 11 | url=https://... -->
+# So updating the odds is part of writing each Monday's commentary.
+def latest_fed_outlook() -> dict | None:
+    folder = Path(__file__).resolve().parent.parent / "commentary"
+    for path in sorted(folder.glob("*.md"), reverse=True):
+        match = re.search(r"<!--\s*fed-odds:(.*?)-->", path.read_text(encoding="utf-8"), flags=re.S)
+        if match:
+            parts = [p.strip() for p in match.group(1).split("|")]
+            outlook = {"text": parts[0]}
+            outlook.update(p.split("=", 1) for p in parts[1:] if "=" in p)
+            return outlook
+    return None
+
+
+FED_OUTLOOK = latest_fed_outlook()
 
 CARDS = [
     # (FRED id, label, delta color)
@@ -123,11 +135,12 @@ if upcoming:
         f"Next decision: {nxt:%B} {nxt.day}, {nxt.year} "
         f'(<a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank">Fed meeting calendar</a>).'
     )
-    if FED_OUTLOOK["meeting"] == f"{nxt:%Y-%m-%d}":
-        parts.append(
-            f"{FED_OUTLOOK['text']} "
-            f'(<a href="{FED_OUTLOOK["source_url"]}" target="_blank">{FED_OUTLOOK["source"]}</a>, {FED_OUTLOOK["as_of"]}).'
-        )
+    if FED_OUTLOOK and FED_OUTLOOK.get("meeting") == f"{nxt:%Y-%m-%d}":
+        source = FED_OUTLOOK.get("source", "source")
+        if FED_OUTLOOK.get("url"):
+            source = f'<a href="{FED_OUTLOOK["url"]}" target="_blank">{source}</a>'
+        as_of = f", {FED_OUTLOOK['as_of']}" if FED_OUTLOOK.get("as_of") else ""
+        parts.append(f"Futures markets priced about a {FED_OUTLOOK['text']} ({source}{as_of}).")
 if parts:
     st.markdown(
         f'<p style="font-size:0.9rem;color:#5b6573;margin:10px 0 0 0"><b>Fed:</b> {" ".join(parts)}</p>',
@@ -251,6 +264,23 @@ else:
         f"{years_covered:.0f} years (FRED shares {years_covered:.0f} years of this series). "
         "Below 25th = Low stress, 25th–75th = Normal, above 75th = Elevated."
     )
+    # Long-run context: FRED only shares ~3 years, and no free site allows the
+    # full history to be downloaded automatically, so this is entered by hand
+    # from Macrotrends' page for the same ICE BofA index. A ~30-year average
+    # barely moves, so checking it a few times a year is enough.
+    HY_LONG_RUN = {
+        "avg": 5.15,
+        "period": "1996–2026",
+        "source": "Macrotrends",
+        "url": "https://www.macrotrends.net/3229/us-high-yield-bond-spread",
+    }
+    side = "below" if today < HY_LONG_RUN["avg"] else "above"
+    st.markdown(
+        f'<p style="font-size:0.9rem;color:#5b6573;margin:4px 0 0 0">For context, the {HY_LONG_RUN["period"]} '
+        f'average was {HY_LONG_RUN["avg"]:.2f}% (<a href="{HY_LONG_RUN["url"]}" target="_blank">'
+        f'{HY_LONG_RUN["source"]}</a>), so today\'s spread is still {side} its long-run average.</p>',
+        unsafe_allow_html=True,
+    )
 
 # --------------------------------------------------------------------------
 # 5. Bond and bank ETFs
@@ -338,7 +368,7 @@ else:
 st.markdown(
     f'<p class="source-note">Source: Federal Reserve Bank of St. Louis (FRED); ICE BofA option-adjusted '
     f"spreads; Federal Reserve (fed funds target range, Senior Loan Officer Survey) via FRED; Federal Reserve FOMC "
-    f"meeting calendar; CME FedWatch odds as reported by Reuters; ETF prices from Yahoo Finance. Data as of "
+    f"meeting calendar; CME FedWatch odds as reported by Reuters; long-run high-yield spread average from Macrotrends; ETF prices from Yahoo Finance. Data as of "
     f"{latest_date:%Y-%m-%d} for rates and credit"
     + (f", {stock_date(prices):%Y-%m-%d} close for ETF prices" if not prices.empty else "")
     + ". Weekly change is in percentage points (pp). Not investment advice.</p>",

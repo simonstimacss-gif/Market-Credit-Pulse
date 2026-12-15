@@ -77,6 +77,7 @@ def week_label(d: date) -> str:
 
 def split_sections(text: str) -> tuple[list[tuple[str, str]], str]:
     """Split a write-up into (heading, body) pairs, plus the closing disclaimer if there is one."""
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)  # hidden notes, e.g. the Fed odds line
     sections, heading, lines = [], None, []
     for line in text.splitlines():
         if line.startswith("## "):

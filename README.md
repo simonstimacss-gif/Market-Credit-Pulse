@@ -79,6 +79,20 @@ market-credit-pulse/
 
 *Not investment advice. This is a student project.*
 
+## Weekly commentary (every Monday)
+
+1. Add `commentary/YYYY-MM-DD.md`, named for the Friday the week ends, with
+   `## Equities`, `## Rates`, `## Credit` and the other sections.
+2. At the bottom, update the hidden Fed odds line with this week's number
+   from CME FedWatch (or a news report of it). The Rates & Credit page reads
+   it from the newest commentary file:
+
+   `<!-- fed-odds: 69% chance of another 25 bp hike | meeting=2027-01-27 | source=CME FedWatch via Reuters | as_of=Dec 11 | url=https://... -->`
+
+   `meeting` is the next Fed decision date; the line is hidden on the site
+   once that meeting has passed.
+3. Push. The site picks it up within a minute or two.
+
 ## Hosting (Streamlit Community Cloud, free)
 
 The site runs free on [Streamlit Community Cloud](https://share.streamlit.io)

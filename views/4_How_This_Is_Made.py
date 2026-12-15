@@ -88,6 +88,7 @@ whether a number really said what I wrote. Every figure on this site traces back
 | The Fed's target range for the fed funds rate (and the effective rate) | Federal Reserve, via FRED | Daily |
 | Fed meeting (FOMC) dates | Federal Reserve meeting calendar | Entered by hand |
 | Market odds of the next Fed move | CME FedWatch, as reported by Reuters | Entered by hand each week, with its date |
+| Long-run average high-yield spread (1996–2026) | Macrotrends, for the ICE BofA index | Entered by hand; checked a few times a year |
 | Investment-grade and high-yield credit spreads | ICE BofA option-adjusted spreads, via FRED | Daily |
 | Bank lending standards | Federal Reserve Senior Loan Officer Survey, via FRED | Quarterly |
 | Sector news | Yahoo Finance headlines | Past 7 days, refreshed once a day |
