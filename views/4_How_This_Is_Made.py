@@ -87,17 +87,19 @@ whether a number really said what I wrote. Every figure on this site traces back
 | Treasury yields (2-year, 10-year) and the yield curve | FRED, Federal Reserve Bank of St. Louis | Daily |
 | Investment-grade and high-yield credit spreads | ICE BofA option-adjusted spreads, via FRED | Daily |
 | Bank lending standards | Federal Reserve Senior Loan Officer Survey, via FRED | Quarterly |
-| Sector news | Yahoo Finance headlines | Past 7 days |
+| Sector news | Yahoo Finance headlines | Past 7 days, refreshed once a day |
 
 - **Price changes** are end price ÷ start price − 1. Weekly compares with the last close at least 7 days
   earlier, monthly with one month earlier, and YTD with December 31.
 - **Yields and spreads** change in percentage points (pp), so 4.50% to 4.75% is +0.25 pp.
 - **The credit stress gauge** ranks today's high-yield spread against its own history. FRED only
   publishes about three years of this series, so that's the comparison window.
-- **News summaries** are written by Claude Haiku from each article's text, for college students, and
-  are capped at 10 cents of AI use per day. If the cap is hit, the site shows Yahoo's own blurbs.
-- **The markets pages** update with the latest data. **The commentary** is weekly and always covers a
-  Friday-to-Friday week.
+- **Sector news and summaries** refresh once a day. Each article is summarized by Claude Haiku from its
+  text, for college students, only once, and AI use is capped at 10 cents a day. If the cap is hit,
+  the site shows Yahoo's own blurbs instead.
+- **The markets pages** (Home, Equities, Rates & Credit) show the most recent data download, so they
+  move day to day. **The commentary** is weekly and always covers a Friday-to-Friday week, with charts
+  drawn from the data as it stood that Friday.
 
 ## Built with
 
