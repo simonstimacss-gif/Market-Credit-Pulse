@@ -1,15 +1,108 @@
+"""How This Is Made: how I built the site with Claude Code, and the data and methods behind it."""
+
 import streamlit as st
 
-st.set_page_config(page_title="How This Is Made | Market & Credit Pulse", page_icon="🛠️", layout="wide")
+st.set_page_config(page_title="How This Is Made | Market & Credit Pulse", layout="wide")
+
+SERIF = 'Georgia, "Times New Roman", serif'
+INK = "#16191d"
+RULE = "#d6d8dc"
+MUTED = "#5b6573"
+
+st.markdown(
+    f"""
+    <style>
+    .mast {{ border-top: 2px solid {INK}; border-bottom: 1px solid {INK}; padding: 7px 0; margin: 4px 0 18px 0;
+             font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: {INK}; }}
+    div.st-key-howto {{ max-width: 760px; }}
+    div.st-key-howto h2 {{ font-family: {SERIF}; font-size: 1.45rem; font-weight: 700; color: {INK};
+                           border-top: 1px solid {INK}; padding: 14px 0 2px 0; margin-top: 22px; }}
+    div.st-key-howto h3 {{ font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: {MUTED};
+                           font-weight: 700; margin: 14px 0 2px 0; padding: 0; }}
+    div.st-key-howto p, div.st-key-howto li {{ font-family: {SERIF}; font-size: 1.05rem; line-height: 1.7;
+                                               color: {INK}; font-variant-numeric: lining-nums; }}
+    div.st-key-howto table {{ font-size: 0.92rem; border-collapse: collapse; width: 100%; }}
+    div.st-key-howto th {{ text-align: left; border-bottom: 2px solid {INK}; padding: 6px 8px 6px 0; font-size: 0.78rem;
+                           text-transform: uppercase; letter-spacing: 0.05em; color: {MUTED}; }}
+    div.st-key-howto td {{ border-bottom: 1px solid {RULE}; padding: 7px 8px 7px 0; vertical-align: top; }}
+    div.st-key-howto th, div.st-key-howto td {{ border-left: none; border-right: none; border-top: none; }}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 st.title("How This Is Made")
-st.markdown(
-    """
-    - **Built with:** Python and Streamlit
-    - **Stock data:** Yahoo Finance, via the `yfinance` library
-    - **Rates and credit data:** Federal Reserve Bank of St. Louis (FRED), via `fredapi`
-    - **Charts:** Plotly
+st.markdown('<div class="mast">Tools, data and methods behind the site</div>', unsafe_allow_html=True)
 
-    *Not investment advice. This is a student project.*
-    """
-)
+with st.container(key="howto"):
+    st.markdown(
+        """
+I'm a finance student, not a software engineer. I built this site with **Claude Code**, Anthropic's AI
+coding assistant, which runs on my computer and can read, write and run code in my project folder.
+Working with it felt less like using a website builder and more like directing a developer: I decided
+what the site should be, it wrote the code, and I reviewed every step before anything went live.
+
+## How I worked with Claude Code
+
+I built the site in a few sessions, one piece at a time. Each step started with me describing what
+I wanted in plain English, for example "build the Rates & Credit page with the investment-grade and
+high-yield spreads, a yield curve chart with the inverted stretch shaded, and a credit stress gauge."
+Claude Code then wrote the Python, ran the site on my machine, took screenshots on desktop and phone
+sizes, and showed me the result. Nothing was pushed to GitHub until I said so.
+
+### What I decided
+
+- **What the site covers** and what goes on each page: the indexes, sectors, rates, spreads and bank
+  data I think a credit-focused recap needs.
+- **The design.** My first version looked like a template, so I asked for something closer to a bank
+  research note: serif headlines, thin rules, dense tables, and real numbers up front.
+- **The AI budget.** Early testing cost more than I wanted, so I set a hard cap of 10 cents a day and
+  had Claude Code switch the article summaries to a cheaper model.
+- **How the numbers are calculated**, such as using end price ÷ start price − 1 for returns and
+  dividend-adjusted closes (total return).
+- **What the commentary says.** The weekly write-up is mine. Claude helps me draft and organize it,
+  but I edit it and decide what it argues.
+
+### What Claude Code did
+
+- Wrote and debugged all of the code: data downloads, calculations, charts, page layouts and the
+  phone version.
+- Kept my API keys out of GitHub, and checked that no key was in any file before every push.
+- Tested each page in a browser at desktop and phone sizes before showing me.
+- Checked my commentary against the data. It caught that "every sector declined" was only true if the
+  week ran through Monday, so I fixed the line to match the Friday-to-Friday week. It also built me a
+  spreadsheet of every number I cited so I could check them myself.
+
+### What I learned
+
+The AI is fast, but it's only as good as the questions you ask and the checking you do. The most
+useful moments were when I pushed back: on the look of the site, on what a chart should show, and on
+whether a number really said what I wrote. Every figure on this site traces back to a public source.
+
+## Data and methods
+
+| What | Source | How it's used |
+|---|---|---|
+| Stock indexes, sector ETFs, oil, gold, the dollar, bond and bank ETFs | Yahoo Finance, via the `yfinance` library | Daily dividend-adjusted closes |
+| Treasury yields (2-year, 10-year) and the yield curve | FRED, Federal Reserve Bank of St. Louis | Daily |
+| Investment-grade and high-yield credit spreads | ICE BofA option-adjusted spreads, via FRED | Daily |
+| Bank lending standards | Federal Reserve Senior Loan Officer Survey, via FRED | Quarterly |
+| Sector news | Yahoo Finance headlines | Past 7 days |
+
+- **Price changes** are end price ÷ start price − 1. Weekly compares with the last close at least 7 days
+  earlier, monthly with one month earlier, and YTD with December 31.
+- **Yields and spreads** change in percentage points (pp), so 4.50% to 4.75% is +0.25 pp.
+- **The credit stress gauge** ranks today's high-yield spread against its own history. FRED only
+  publishes about three years of this series, so that's the comparison window.
+- **News summaries** are written by Claude Haiku from each article's text, for college students, and
+  are capped at 10 cents of AI use per day. If the cap is hit, the site shows Yahoo's own blurbs.
+- **The markets pages** update with the latest data. **The commentary** is weekly and always covers a
+  Friday-to-Friday week.
+
+## Built with
+
+Python, Streamlit, pandas, Plotly, yfinance, fredapi, the Anthropic API, and Claude Code.
+
+*Not investment advice. This is a student project.*
+        """
+    )
