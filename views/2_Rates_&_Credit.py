@@ -64,6 +64,7 @@ FED_OUTLOOK = {
     "meeting": "2027-01-27",
     "text": "Futures markets priced about a 69% chance of another 25 bp hike",
     "source": "CME FedWatch via Reuters",
+    "source_url": "https://finance.yahoo.com/economy/policy/articles/factbox-wall-st-brokerages-expect-122155060.html",
     "as_of": "Dec 11",
 }
 
@@ -109,14 +110,23 @@ if has_range:
         last_move = moves.index[-1]
         step = upper.loc[last_move] - upper[upper.index < last_move].iloc[-1]
         verb = "raised" if step > 0 else "cut"
-        parts.append(f"Last move: {verb} {abs(step) * 100:.0f} bp on {last_move:%B} {last_move.day}, {last_move.year}.")
+        parts.append(
+            f"Last move: {verb} {abs(step) * 100:.0f} bp, effective {last_move:%B} {last_move.day}, {last_move.year} "
+            "(Federal Reserve, via FRED)."
+        )
 today = pd.Timestamp.now(tz="America/New_York").normalize().tz_localize(None)
 upcoming = [pd.Timestamp(d) for d in FOMC_DECISIONS if pd.Timestamp(d) >= today]
 if upcoming:
     nxt = upcoming[0]
-    parts.append(f"Next decision: {nxt:%B} {nxt.day}, {nxt.year}.")
+    parts.append(
+        f"Next decision: {nxt:%B} {nxt.day}, {nxt.year} "
+        f'(<a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank">Fed meeting calendar</a>).'
+    )
     if FED_OUTLOOK["meeting"] == f"{nxt:%Y-%m-%d}":
-        parts.append(f"{FED_OUTLOOK['text']} ({FED_OUTLOOK['source']}, {FED_OUTLOOK['as_of']}).")
+        parts.append(
+            f"{FED_OUTLOOK['text']} "
+            f'(<a href="{FED_OUTLOOK["source_url"]}" target="_blank">{FED_OUTLOOK["source"]}</a>, {FED_OUTLOOK["as_of"]}).'
+        )
 if parts:
     st.markdown(
         f'<p style="font-size:0.9rem;color:#5b6573;margin:10px 0 0 0"><b>Fed:</b> {" ".join(parts)}</p>',
@@ -320,7 +330,8 @@ else:
 
 st.markdown(
     f'<p class="source-note">Source: Federal Reserve Bank of St. Louis (FRED); ICE BofA option-adjusted '
-    f"spreads; Federal Reserve (fed funds rate and target range, Senior Loan Officer Survey); ETF prices from Yahoo Finance. Data as of "
+    f"spreads; Federal Reserve (fed funds target range, Senior Loan Officer Survey) via FRED; Federal Reserve FOMC "
+    f"meeting calendar; CME FedWatch odds as reported by Reuters; ETF prices from Yahoo Finance. Data as of "
     f"{latest_date:%Y-%m-%d}. Weekly change is in percentage points (pp). Not investment advice.</p>",
     unsafe_allow_html=True,
 )

@@ -285,7 +285,9 @@ with side:
     st.markdown(
         '<div class="rule-head">Markets &nbsp;<span style="font-weight:400;color:#5b6573">1-week change</span></div>'
         f'<table class="mkt">{"".join(rows_html)}</table>'
-        f'<div class="asof">Yields and spreads change in percentage points. Stocks as of the {week_end:%B} {week_end.day} close; '
+        f'<div class="asof">Yields and spreads change in percentage points. Sources: Yahoo Finance (stocks, '
+        "commodities); FRED (Treasury yields, Fed funds target range from the Federal Reserve, ICE BofA spreads). "
+        f'Stocks as of the {week_end:%B} {week_end.day} close; '
         f'rates and credit as of {rates_date:%B} {rates_date.day}.</div>',
         unsafe_allow_html=True,
     )

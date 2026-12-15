@@ -74,7 +74,7 @@ st.markdown(
     <div class="site-footer">
       <div class="cols">
         <div><b>Market &amp; Credit Pulse</b><br>A weekly recap of stocks, rates and credit, written by a finance student.</div>
-        <div>Data: Yahoo Finance and the Federal Reserve Bank of St. Louis (FRED).<br>
+        <div>Data: Yahoo Finance, the Federal Reserve Bank of St. Louis (FRED) and the Federal Reserve.<br>
         Not investment advice. &copy; {date.today().year} Market &amp; Credit Pulse.</div>
       </div>
     </div>

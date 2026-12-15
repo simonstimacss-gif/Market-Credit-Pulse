@@ -85,7 +85,9 @@ whether a number really said what I wrote. Every figure on this site traces back
 |---|---|---|
 | Stock indexes, sector ETFs, oil, gold, the dollar, bond and bank ETFs | Yahoo Finance, via the `yfinance` library | Daily dividend-adjusted closes |
 | Treasury yields (2-year, 10-year) and the yield curve | FRED, Federal Reserve Bank of St. Louis | Daily |
-| Fed funds rate (effective) and the Fed's target range | Federal Reserve, via FRED | Daily |
+| The Fed's target range for the fed funds rate (and the effective rate) | Federal Reserve, via FRED | Daily |
+| Fed meeting (FOMC) dates | Federal Reserve meeting calendar | Entered by hand |
+| Market odds of the next Fed move | CME FedWatch, as reported by Reuters | Entered by hand each week, with its date |
 | Investment-grade and high-yield credit spreads | ICE BofA option-adjusted spreads, via FRED | Daily |
 | Bank lending standards | Federal Reserve Senior Loan Officer Survey, via FRED | Quarterly |
 | Sector news | Yahoo Finance headlines | Past 7 days, refreshed once a day |
