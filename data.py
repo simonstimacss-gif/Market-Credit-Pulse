@@ -11,11 +11,18 @@ It saves:
 
 and prints a summary of what loaded and the latest weekly, monthly and
 year-to-date changes.
+
+On the live site you never need to run it by hand: the pages call
+load_saved_data(), which downloads the data itself when the files are
+missing (a fresh server) and refreshes them in the background once they are
+more than REFRESH_AFTER_HOURS old, so the site stays current every day.
 """
 
 from __future__ import annotations
 
 import os
+import threading
+import time
 import tomllib
 from pathlib import Path
 
@@ -34,6 +41,7 @@ FRED_CSV = DATA_DIR / "fred.csv"
 SECRETS_FILE = PROJECT_DIR / ".streamlit" / "secrets.toml"
 
 YEARS_OF_HISTORY = 5
+REFRESH_AFTER_HOURS = 6  # re-download when the saved data is older than this
 
 # Yahoo Finance tickers and a plain-English name for each.
 TICKERS = {
@@ -222,8 +230,77 @@ def calculate_changes(table: pd.DataFrame, kind: str) -> pd.DataFrame:
 # Loading saved data (for the Streamlit pages later)
 # --------------------------------------------------------------------------
 
-def load_saved_data() -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Read data/prices.csv and data/fred.csv back in. Run data.py first."""
+def download_all() -> tuple[pd.DataFrame, list[str], pd.DataFrame, list[str]]:
+    """
+    Download everything and save it. Each file is written to a temporary name
+    and then swapped in, so a page never reads a half-written file. A failed
+    download never replaces good saved data with an empty table.
+    """
+    DATA_DIR.mkdir(exist_ok=True)
+    prices, failed_prices = download_prices(list(TICKERS))
+    if not prices.empty:
+        prices.to_csv(PRICES_CSV.with_suffix(".tmp"))
+        os.replace(PRICES_CSV.with_suffix(".tmp"), PRICES_CSV)
+    fred, failed_fred = download_fred(list(FRED_SERIES), get_fred_api_key())
+    if not fred.empty:
+        fred.to_csv(FRED_CSV.with_suffix(".tmp"))
+        os.replace(FRED_CSV.with_suffix(".tmp"), FRED_CSV)
+    return prices, failed_prices, fred, failed_fred
+
+
+_download_lock = threading.Lock()
+_last_attempt = 0.0
+
+
+def _hours_old(path: Path) -> float:
+    return (time.time() - path.stat().st_mtime) / 3600
+
+
+def _download_if_due() -> None:
+    """Download once, even if several visitors arrive at the same moment."""
+    global _last_attempt
+    if not _download_lock.acquire(blocking=False):
+        return  # another visitor already started it
+    try:
+        _last_attempt = time.time()
+        download_all()
+    except Exception as error:
+        print(f"  ! data refresh failed ({error})")
+    finally:
+        _download_lock.release()
+
+
+def ensure_fresh_data() -> None:
+    """
+    Make sure the saved data exists and is recent.
+
+    - No saved files (a fresh server): download now, so the page has data.
+    - Files older than REFRESH_AFTER_HOURS: refresh in the background, so
+      visitors see the current data right away and the new data on the
+      next load.
+    Failed attempts wait 30 minutes before trying again.
+    """
+    if not PRICES_CSV.exists():
+        with _download_lock:  # if a download is already running, wait for it
+            if not PRICES_CSV.exists():
+                try:
+                    download_all()
+                except Exception as error:
+                    print(f"  ! data download failed ({error})")
+        return
+    files = [f for f in (PRICES_CSV, FRED_CSV) if f.exists()]
+    stale = len(files) < 2 or max(_hours_old(f) for f in files) > REFRESH_AFTER_HOURS
+    if stale and time.time() - _last_attempt > 30 * 60:
+        threading.Thread(target=_download_if_due, daemon=True).start()
+
+
+def load_saved_data(refresh: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    Read data/prices.csv and data/fred.csv back in. With refresh=True (the
+    default, used by the website) it first makes sure they exist and are recent.
+    """
+    if refresh:
+        ensure_fresh_data()
     prices = pd.read_csv(PRICES_CSV, index_col="Date", parse_dates=True) if PRICES_CSV.exists() else pd.DataFrame()
     fred = pd.read_csv(FRED_CSV, index_col="Date", parse_dates=True) if FRED_CSV.exists() else pd.DataFrame()
     return prices, fred
@@ -234,17 +311,8 @@ def load_saved_data() -> tuple[pd.DataFrame, pd.DataFrame]:
 # --------------------------------------------------------------------------
 
 def main() -> None:
-    DATA_DIR.mkdir(exist_ok=True)
-
-    print(f"Downloading {len(TICKERS)} tickers from Yahoo Finance...")
-    prices, failed_prices = download_prices(list(TICKERS))
-    if not prices.empty:
-        prices.to_csv(PRICES_CSV)
-
-    print(f"Downloading {len(FRED_SERIES)} series from FRED...")
-    fred, failed_fred = download_fred(list(FRED_SERIES), get_fred_api_key())
-    if not fred.empty:
-        fred.to_csv(FRED_CSV)
+    print(f"Downloading {len(TICKERS)} tickers from Yahoo Finance and {len(FRED_SERIES)} series from FRED...")
+    prices, failed_prices, fred, failed_fred = download_all()
 
     pd.set_option("display.width", 140)
     pd.set_option("display.max_columns", 10)

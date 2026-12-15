@@ -81,9 +81,10 @@ def get_data():
 prices, fred, price_chg, fred_chg = get_data()
 
 if prices.empty or fred.empty:
+    get_data.clear()  # don't keep an empty result for an hour
     st.markdown(
-        '<div class="headline">No data yet</div><p>Run <code>python data.py</code> in the project folder, '
-        "then refresh.</p>",
+        '<div class="headline">Loading market data</div><p>The data couldn\'t load just now. '
+        "Please refresh this page in a minute.</p>",
         unsafe_allow_html=True,
     )
     st.stop()

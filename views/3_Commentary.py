@@ -116,6 +116,8 @@ def get_data():
 
 
 prices, fred = get_data()
+if prices.empty or fred.empty:
+    get_data.clear()  # charts are skipped this time; don't keep an empty result for an hour
 
 
 def week_change(table: pd.DataFrame, col: str, end: pd.Timestamp, kind: str) -> float | None:

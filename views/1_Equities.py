@@ -151,7 +151,8 @@ def get_prices() -> pd.DataFrame:
 prices = get_prices()
 if prices.empty:
     st.title("Equities")
-    st.warning("No price data yet. Run `python data.py` in the project folder, then refresh this page.")
+    get_prices.clear()  # don't keep an empty result for an hour
+    st.warning("Market data couldn't load just now. Please refresh this page in a minute.")
     st.stop()
 
 changes = calculate_changes(prices, "percent")

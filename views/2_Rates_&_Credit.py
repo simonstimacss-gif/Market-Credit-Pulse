@@ -24,7 +24,8 @@ def get_data() -> tuple[pd.DataFrame, pd.DataFrame]:
 prices, fred = get_data()
 if fred.empty:
     st.title("Rates & Credit")
-    st.warning("No FRED data yet. Run `python data.py` in the project folder, then refresh this page.")
+    get_data.clear()  # don't keep an empty result for an hour
+    st.warning("Market data couldn't load just now. Please refresh this page in a minute.")
     st.stop()
 
 fred_changes = calculate_changes(fred, "points")
@@ -204,7 +205,7 @@ ETFS = {
     "KBE": "Banks",
 }
 if prices.empty:
-    st.info("No price data yet. Run `python data.py`.")
+    st.info("Price data couldn't load just now. Please refresh this page in a minute.")
 else:
     etf_changes = calculate_changes(prices, "percent")
     rows_html = ""

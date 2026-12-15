@@ -78,3 +78,19 @@ market-credit-pulse/
 ```
 
 *Not investment advice. This is a student project.*
+
+## Hosting (Streamlit Community Cloud, free)
+
+The site runs free on [Streamlit Community Cloud](https://share.streamlit.io)
+at a `.streamlit.app` address, deployed from the `main` branch with
+`Home.py` as the main file. The FRED and Anthropic keys are pasted into the
+app's **Secrets** setting there (same format as `.streamlit/secrets.toml`),
+never into the repo.
+
+- **Data:** the server starts with no data. The first visit downloads it, and
+  after that it refreshes in the background whenever the saved data is more
+  than 6 hours old (`REFRESH_AFTER_HOURS` in `data.py`).
+- **News:** sector headlines and AI summaries refresh once a day, under the
+  10-cent daily AI cap in `summaries.py`.
+- **Sleep:** Community Cloud puts apps to sleep after a stretch with no
+  visitors. The next visitor clicks the wake-up button and waits about a minute.
