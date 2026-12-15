@@ -1,0 +1,278 @@
+"""
+Download market and credit data for Market & Credit Pulse.
+
+Run it from the project folder (with the virtual environment active):
+
+    python data.py
+
+It saves:
+    data/prices.csv  daily closing prices from Yahoo Finance (yfinance)
+    data/fred.csv    interest rate and credit series from FRED (fredapi)
+
+and prints a summary of what loaded and the latest weekly, monthly and
+year-to-date changes.
+"""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from pathlib import Path
+
+import pandas as pd
+import yfinance as yf
+from fredapi import Fred
+
+# --------------------------------------------------------------------------
+# Settings
+# --------------------------------------------------------------------------
+
+PROJECT_DIR = Path(__file__).resolve().parent
+DATA_DIR = PROJECT_DIR / "data"
+PRICES_CSV = DATA_DIR / "prices.csv"
+FRED_CSV = DATA_DIR / "fred.csv"
+SECRETS_FILE = PROJECT_DIR / ".streamlit" / "secrets.toml"
+
+YEARS_OF_HISTORY = 5
+
+# Yahoo Finance tickers and a plain-English name for each.
+TICKERS = {
+    "^GSPC": "S&P 500",
+    "^IXIC": "Nasdaq Composite",
+    "^DJI": "Dow Jones Industrial Average",
+    "^RUT": "Russell 2000",
+    "^VIX": "VIX (volatility index)",
+    "CL=F": "WTI crude oil",
+    "GC=F": "Gold",
+    "DX-Y.NYB": "US Dollar Index",
+    "XLK": "Technology",
+    "XLF": "Financials",
+    "XLV": "Health Care",
+    "XLE": "Energy",
+    "XLY": "Consumer Discretionary",
+    "XLP": "Consumer Staples",
+    "XLI": "Industrials",
+    "XLU": "Utilities",
+    "XLB": "Materials",
+    "XLRE": "Real Estate",
+    "XLC": "Communication Services",
+    "LQD": "Investment-grade corporate bonds ETF",
+    "HYG": "High-yield corporate bonds ETF",
+    "KRE": "Regional banks",
+    "KBE": "Banks",
+}
+
+# FRED series IDs and a plain-English name for each.
+# All of these are measured in percent, so their changes are in percentage points.
+FRED_SERIES = {
+    "DGS2": "2-year Treasury yield",
+    "DGS10": "10-year Treasury yield",
+    "T10Y2Y": "10-year minus 2-year Treasury spread",
+    "BAMLC0A0CM": "Investment-grade corporate spread (OAS)",
+    "BAMLH0A0HYM2": "High-yield corporate spread (OAS)",
+    "DRTSCILM": "Banks tightening C&I loan standards, net % (quarterly)",
+}
+
+
+# --------------------------------------------------------------------------
+# API key
+# --------------------------------------------------------------------------
+
+def get_fred_api_key() -> str | None:
+    """
+    Find the FRED API key without ever writing it into the code.
+
+    Looks in .streamlit/secrets.toml first (the same file the Streamlit app
+    uses), then in a FRED_API_KEY environment variable.
+    """
+    if SECRETS_FILE.exists():
+        with open(SECRETS_FILE, "rb") as f:
+            key = tomllib.load(f).get("FRED_API_KEY", "")
+        if key and key != "paste-your-key-here":
+            return key.strip()
+    key = os.environ.get("FRED_API_KEY", "").strip()
+    return key or None
+
+
+# --------------------------------------------------------------------------
+# Downloading
+# --------------------------------------------------------------------------
+
+def download_prices(tickers: list[str], years: int = YEARS_OF_HISTORY) -> tuple[pd.DataFrame, list[str]]:
+    """
+    Download daily closing prices for each ticker, one at a time, so one bad
+    ticker can't break the rest. Returns (prices table, list of failed tickers).
+    """
+    start = pd.Timestamp.today().normalize() - pd.DateOffset(years=years)
+    columns = {}
+    failed = []
+    for ticker in tickers:
+        try:
+            history = yf.download(ticker, start=start, progress=False, auto_adjust=True)
+            if history is None or history.empty:
+                raise ValueError("no data returned")
+            close = history["Close"]
+            if isinstance(close, pd.DataFrame):  # newer yfinance returns one column per ticker
+                close = close.iloc[:, 0]
+            columns[ticker] = close.dropna()
+        except Exception as error:
+            print(f"  ! {ticker}: failed ({error})")
+            failed.append(ticker)
+
+    prices = pd.DataFrame(columns)
+    prices.index = pd.to_datetime(prices.index).tz_localize(None)
+    prices.index.name = "Date"
+    return prices.sort_index(), failed
+
+
+def download_fred(series_ids: list[str], api_key: str | None, years: int = YEARS_OF_HISTORY) -> tuple[pd.DataFrame, list[str]]:
+    """
+    Download each FRED series, one at a time, so one bad series can't break the
+    rest. Returns (FRED table, list of failed series).
+    """
+    if not api_key:
+        print("  ! No FRED API key found. Add it to .streamlit/secrets.toml (see README).")
+        return pd.DataFrame(), list(series_ids)
+
+    fred = Fred(api_key=api_key)
+    start = pd.Timestamp.today().normalize() - pd.DateOffset(years=years)
+    columns = {}
+    failed = []
+    for series_id in series_ids:
+        try:
+            series = fred.get_series(series_id, observation_start=start).dropna()
+            if series.empty:
+                raise ValueError("no data returned")
+            columns[series_id] = series
+        except Exception as error:
+            message = str(error).replace(api_key, "***")  # never print the key
+            print(f"  ! {series_id}: failed ({message})")
+            failed.append(series_id)
+
+    table = pd.DataFrame(columns)
+    table.index = pd.to_datetime(table.index)
+    table.index.name = "Date"
+    return table.sort_index(), failed
+
+
+# --------------------------------------------------------------------------
+# Changes
+# --------------------------------------------------------------------------
+
+def _value_on_or_before(series: pd.Series, date: pd.Timestamp) -> float | None:
+    """Last available value on or before a date (skips weekends and holidays)."""
+    earlier = series.loc[:date]
+    return earlier.iloc[-1] if not earlier.empty else None
+
+
+def calculate_changes(table: pd.DataFrame, kind: str) -> pd.DataFrame:
+    """
+    Weekly, monthly and year-to-date changes for every column in a table.
+
+    kind="percent": for prices, change = (latest / earlier - 1) * 100, in %.
+    kind="points":  for yields and spreads, change = latest - earlier, in
+                    percentage points (e.g. 4.50% -> 4.75% is +0.25 pp).
+
+    Each change compares the latest value with the last value on or before:
+        Weekly  7 days earlier
+        Monthly 1 calendar month earlier
+        YTD     December 31 of last year
+
+    Series updated less often than the window (e.g. the quarterly bank
+    lending survey) get a blank weekly/monthly change instead of a misleading one.
+    """
+    if kind not in ("percent", "points"):
+        raise ValueError('kind must be "percent" or "points"')
+
+    rows = []
+    for column in table.columns:
+        series = table[column].dropna()
+        if series.empty:
+            continue
+        latest_date = series.index[-1]
+        latest = series.iloc[-1]
+        # Typical days between observations: ~1 for daily data, ~91 for quarterly.
+        gap_days = series.index.to_series().diff().dt.days.median() if len(series) > 1 else 0
+        lookbacks = {
+            "Weekly": (latest_date - pd.Timedelta(days=7), 7),
+            "Monthly": (latest_date - pd.DateOffset(months=1), 31),
+            "YTD": (pd.Timestamp(year=latest_date.year - 1, month=12, day=31), None),
+        }
+        row = {"Series": column, "Latest date": latest_date.date(), "Latest": latest}
+        for label, (past_date, window_days) in lookbacks.items():
+            # A quarterly series has no "weekly" or "monthly" change, so leave it blank.
+            if window_days is not None and gap_days > window_days:
+                row[label] = None
+                continue
+            past = _value_on_or_before(series, past_date)
+            if past is None or pd.isna(past):
+                row[label] = None
+            elif kind == "percent":
+                row[label] = (latest / past - 1) * 100
+            else:
+                row[label] = latest - past
+        rows.append(row)
+
+    unit = "%" if kind == "percent" else "pp"
+    result = pd.DataFrame(rows).set_index("Series")
+    return result.rename(columns={"Weekly": f"Weekly ({unit})", "Monthly": f"Monthly ({unit})", "YTD": f"YTD ({unit})"})
+
+
+# --------------------------------------------------------------------------
+# Loading saved data (for the Streamlit pages later)
+# --------------------------------------------------------------------------
+
+def load_saved_data() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Read data/prices.csv and data/fred.csv back in. Run data.py first."""
+    prices = pd.read_csv(PRICES_CSV, index_col="Date", parse_dates=True) if PRICES_CSV.exists() else pd.DataFrame()
+    fred = pd.read_csv(FRED_CSV, index_col="Date", parse_dates=True) if FRED_CSV.exists() else pd.DataFrame()
+    return prices, fred
+
+
+# --------------------------------------------------------------------------
+# Run everything
+# --------------------------------------------------------------------------
+
+def main() -> None:
+    DATA_DIR.mkdir(exist_ok=True)
+
+    print(f"Downloading {len(TICKERS)} tickers from Yahoo Finance...")
+    prices, failed_prices = download_prices(list(TICKERS))
+    if not prices.empty:
+        prices.to_csv(PRICES_CSV)
+
+    print(f"Downloading {len(FRED_SERIES)} series from FRED...")
+    fred, failed_fred = download_fred(list(FRED_SERIES), get_fred_api_key())
+    if not fred.empty:
+        fred.to_csv(FRED_CSV)
+
+    pd.set_option("display.width", 140)
+    pd.set_option("display.max_columns", 10)
+
+    print("\n=== Summary ===")
+    print(f"Prices: {prices.shape[1]}/{len(TICKERS)} loaded", end="")
+    if not prices.empty:
+        print(f", {prices.index.min().date()} to {prices.index.max().date()} -> {PRICES_CSV.relative_to(PROJECT_DIR)}")
+    else:
+        print()
+    if failed_prices:
+        print(f"  Failed: {', '.join(failed_prices)}")
+
+    print(f"FRED:   {fred.shape[1]}/{len(FRED_SERIES)} loaded", end="")
+    if not fred.empty:
+        print(f", {fred.index.min().date()} to {fred.index.max().date()} -> {FRED_CSV.relative_to(PROJECT_DIR)}")
+    else:
+        print()
+    if failed_fred:
+        print(f"  Failed: {', '.join(failed_fred)}")
+
+    if not prices.empty:
+        print("\n=== Price returns (%) ===")
+        print(calculate_changes(prices, "percent").round(2).to_string())
+    if not fred.empty:
+        print("\n=== Rate and spread changes (percentage points) ===")
+        print(calculate_changes(fred, "points").round(2).to_string())
+
+
+if __name__ == "__main__":
+    main()

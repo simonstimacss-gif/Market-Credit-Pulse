@@ -40,7 +40,13 @@ Built with Python and Streamlit.
    This file is listed in `.gitignore`, so it is never pushed to GitHub.
    `.streamlit/secrets.toml.example` is the safe, key-free template that *is* shared.
 
-5. Run the app:
+5. Download the latest data (saves `data/prices.csv` and `data/fred.csv`, which are not committed):
+
+   ```powershell
+   python data.py
+   ```
+
+6. Run the app:
 
    ```powershell
    streamlit run Home.py
