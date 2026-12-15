@@ -75,6 +75,10 @@ div[data-testid="stMetricLabel"] p {{
     div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) > div[data-testid="stColumn"] {{
         flex: 1 1 calc(50% - 0.5rem) !important; min-width: calc(50% - 0.5rem) !important;
     }}
+    /* Rating cards carry a note underneath, so give each the full width */
+    div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]):has(.rating-note) > div[data-testid="stColumn"] {{
+        flex: 1 1 100% !important; min-width: 100% !important;
+    }}
     div[data-testid="stMetric"] {{ padding: 10px 10px 8px 10px; }}
     div[data-testid="stMetricValue"] {{ font-size: 1.25rem; }}
     div[data-testid="stMetricLabel"] p {{ font-size: 0.7rem; }}

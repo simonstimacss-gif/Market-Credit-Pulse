@@ -286,16 +286,23 @@ else:
 # --------------------------------------------------------------------------
 
 section("High yield by credit rating")
+# (series, card label, plain-English note on what the rating means)
 RATINGS = [
-    ("BAMLH0A1HYBB", "BB (strongest junk)"),
-    ("BAMLH0A2HYB", "Single-B"),
-    ("BAMLH0A3HYC", "CCC & lower (weakest)"),
+    ("BAMLH0A1HYBB", "BB (strongest junk)",
+     "One step below investment grade. Usually established companies with more debt than "
+     "top-rated firms, but a solid ability to pay. Defaults are uncommon."),
+    ("BAMLH0A2HYB", "Single-B",
+     "Can pay today, but more exposed to a slowdown or a bad year. Defaults are more common "
+     "than for BB, especially in recessions."),
+    ("BAMLH0A3HYC", "CCC & lower (weakest)",
+     "Companies at real risk of missing payments, some already struggling. Investors demand "
+     "much higher pay, and this group usually feels credit stress first."),
 ]
-available = [(c, lbl) for c, lbl in RATINGS if c in fred_changes.index]
+available = [r for r in RATINGS if r[0] in fred_changes.index]
 if not available:
     st.info("Spreads by rating couldn't load just now.")
 else:
-    for column, (code, label) in zip(st.columns(len(available)), available):
+    for column, (code, label, meaning) in zip(st.columns(len(available)), available):
         row = fred_changes.loc[code]
         weekly = row["Weekly (pp)"]
         column.metric(
@@ -304,6 +311,15 @@ else:
             delta=None if pd.isna(weekly) else f"{weekly:+.2f} pp w/w",
             delta_color="inverse",
         )
+        column.markdown(
+            f'<p class="rating-note" style="font-size:0.85rem;color:#5b6573;line-height:1.4;margin:6px 2px 1rem 2px">{meaning}</p>',
+            unsafe_allow_html=True,
+        )
+    st.markdown('<div style="height:10px"></div>', unsafe_allow_html=True)
+    explain(
+        "Ratings come from agencies like S&P and Moody's. BB and below is called high yield or junk. "
+        "The lower the rating, the higher the chance of default, so the bigger the spread investors demand."
+    )
     bb, ccc = series("BAMLH0A1HYBB"), series("BAMLH0A3HYC")
     if not bb.empty and not ccc.empty:
         gap = (ccc - bb).dropna()
