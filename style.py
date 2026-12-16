@@ -29,6 +29,13 @@ CHART_LAYOUT = dict(
 
 _CSS = f"""
 <style>
+/* Hide Streamlit's own buttons in the top-right corner (Fork, GitHub, the
+   three-dot menu) so only the site's navigation shows. The nav bar lives in
+   the same toolbar, so only the action buttons and menu are hidden. */
+div[data-testid="stToolbarActions"],
+span[data-testid="stMainMenu"],
+div[data-testid="stAppDeployButton"] {{ display: none !important; }}
+
 /* Metric cards */
 div[data-testid="stMetric"] {{
     background: #ffffff; border: 1px solid {GRID}; border-top: 3px solid {NAVY};
