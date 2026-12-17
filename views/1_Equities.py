@@ -9,6 +9,7 @@ import streamlit.components.v1 as components
 import yfinance as yf
 
 from data import calculate_changes, data_version, load_saved_data, stock_date
+from style import INK, MUTED as _MUTED, RULE, SERIF, apply_style, page_header
 from summaries import summarize_stories
 
 st.set_page_config(page_title="Equities | Market & Credit Pulse", page_icon="📈", layout="wide")
@@ -28,46 +29,11 @@ FONT = "Source Sans Pro, Segoe UI, Helvetica, Arial, sans-serif"
 # drag-to-zoom, so swiping on a phone scrolls the page instead of the chart.
 CHART_CONFIG = {"displayModeBar": False, "scrollZoom": False, "responsive": True}
 
+apply_style()  # the site-wide look: cards, section heads, tables
+
 st.markdown(
     f"""
     <style>
-    /* Metric cards */
-    div[data-testid="stMetric"] {{
-        background: #ffffff;
-        border: 1px solid {GRID};
-        border-top: 3px solid {NAVY};
-        border-radius: 6px;
-        padding: 14px 16px 10px 16px;
-    }}
-    div[data-testid="stMetricValue"] {{ font-size: 1.6rem; }}
-    div[data-testid="stMetricLabel"] p {{
-        font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: {MUTED};
-    }}
-
-    /* Section headings */
-    .section-title {{
-        font-size: 1.05rem; font-weight: 600; color: {NAVY};
-        border-bottom: 1px solid {GRID}; padding-bottom: 6px; margin: 28px 0 12px 0;
-    }}
-    .week-ending {{ font-size: 1.15rem; font-weight: 600; color: #2b2f36; margin: -8px 0 4px 0; }}
-    .source-note {{ font-size: 0.78rem; color: #7a8494; }}
-
-    /* Performance table */
-    .perf-table {{ width: 100%; border-collapse: collapse; font-size: 0.95rem; font-variant-numeric: tabular-nums; }}
-    .perf-table th {{
-        text-align: right; font-weight: 600; color: {MUTED}; font-size: 0.78rem;
-        text-transform: uppercase; letter-spacing: 0.04em;
-        border-bottom: 2px solid {NAVY}; padding: 8px 10px;
-    }}
-    .perf-table th:first-child, .perf-table td:first-child {{ text-align: left; }}
-    .perf-table td {{ text-align: right; padding: 9px 10px; border-bottom: 1px solid {GRID}; white-space: nowrap; }}
-    .perf-table td:first-child {{ color: #2b2f36; font-weight: 500; white-space: normal; }}
-    .perf-table th, .perf-table td {{ border-left: none !important; border-right: none !important; border-top: none !important; }}
-    .perf-table {{ border: none !important; }}
-    .perf-table tr:last-child td {{ border-bottom: none; }}
-    .up {{ color: {GREEN}; }}
-    .down {{ color: {RED}; }}
-
     .chart-hint {{ font-size: 0.78rem; color: #7a8494; margin: -6px 0 4px 0; }}
 
     /* News section */
@@ -75,18 +41,19 @@ st.markdown(
     .news-head {{ display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }}
     .news-head a {{ font-size: 0.85rem; color: {NAVY}; text-decoration: none; }}
     .news-card {{
-        display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid {GRID}; align-items: flex-start;
+        display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid {RULE}; align-items: flex-start;
     }}
     .news-card:last-child {{ border-bottom: none; }}
-    .news-card img {{ width: 120px; height: 84px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }}
-    .news-title {{ font-size: 1rem; font-weight: 600; line-height: 1.3; }}
-    .news-title a {{ color: #1d2733; text-decoration: none; }}
+    .news-card img {{ width: 120px; height: 84px; object-fit: cover; border-radius: 0; flex-shrink: 0; }}
+    .news-title {{ font-family: {SERIF}; font-size: 1.06rem; font-weight: 700; line-height: 1.3;
+                   font-variant-numeric: lining-nums; }}
+    .news-title a {{ color: {INK}; text-decoration: none; }}
     .news-title a:hover {{ color: {NAVY}; text-decoration: underline; }}
     .news-meta {{ font-size: 0.78rem; color: #7a8494; margin: 3px 0 4px 0; }}
     .news-summary {{ font-size: 0.88rem; color: #3d4652; line-height: 1.45; }}
     .takeaway {{
-        margin-top: 8px; padding: 8px 10px; background: #f6f9fc; border-left: 3px solid {NAVY};
-        border-radius: 0 4px 4px 0; font-size: 0.86rem; color: #2b2f36; line-height: 1.4;
+        margin-top: 8px; padding: 8px 10px; background: #f7f7f5; border-left: 2px solid {INK};
+        border-radius: 0; font-size: 0.86rem; color: {INK}; line-height: 1.4;
     }}
     .takeaway-label {{
         display: block; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.05em;
@@ -94,30 +61,12 @@ st.markdown(
     }}
     .ai-tag {{
         display: inline-block; font-size: 0.66rem; font-weight: 600; letter-spacing: 0.05em;
-        color: {NAVY}; background: #eaf1f8; border-radius: 3px; padding: 1px 5px; margin-right: 6px;
+        color: {NAVY}; background: transparent; border: 1px solid {NAVY}; border-radius: 0; padding: 0 4px; margin-right: 6px;
         vertical-align: 1px;
     }}
 
     /* ---------- Phones ---------- */
     @media (max-width: 640px) {{
-        .block-container {{ padding: 2.5rem 0.9rem 2rem 0.9rem !important; }}
-        h1 {{ font-size: 2rem !important; }}
-
-        /* Show the metric cards two per row instead of one long stack */
-        div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) {{
-            flex-wrap: wrap !important; gap: 0.5rem !important;
-        }}
-        div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) > div[data-testid="stColumn"] {{
-            flex: 1 1 calc(50% - 0.5rem) !important; min-width: calc(50% - 0.5rem) !important;
-        }}
-        div[data-testid="stMetric"] {{ padding: 10px 10px 8px 10px; }}
-        div[data-testid="stMetricValue"] {{ font-size: 1.25rem; }}
-        div[data-testid="stMetricLabel"] p {{ font-size: 0.7rem; }}
-
-        /* Tighter table that fits a phone without sideways scrolling */
-        .perf-table {{ font-size: 0.82rem; }}
-        .perf-table th {{ font-size: 0.66rem; padding: 6px 4px; }}
-        .perf-table td {{ padding: 8px 4px; }}
         .perf-table .last {{ display: none; }}
 
         .news-card img {{ width: 84px; height: 64px; }}
@@ -309,10 +258,10 @@ def get_ai_summaries(story_tuples: tuple, asset_name: str) -> tuple[dict, str | 
 # Header
 # --------------------------------------------------------------------------
 
-st.title("Equities")
-st.markdown(
-    f'<div class="week-ending">Past week through {week_ending:%B} {week_ending.day}, {week_ending.year}</div>',
-    unsafe_allow_html=True,
+page_header(
+    "Equities",
+    f"Past week through {week_ending:%B} {week_ending.day}, {week_ending.year}",
+    "Indexes, sectors and news",
 )
 
 # --------------------------------------------------------------------------

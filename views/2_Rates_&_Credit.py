@@ -7,8 +7,8 @@ import streamlit as st
 
 from data import HY_LONG_RUN, calculate_changes, data_version, load_saved_data, rates_credit_asof, series_date, stock_date
 from style import (
-    AMBER, CHART_CONFIG, CHART_LAYOUT, GREEN, GRID, NAVY, RED,
-    apply_style, explain, pct_cell, section,
+    AMBER, CHART_CONFIG, CHART_LAYOUT, GREEN, GRID, INK, MUTED, NAVY, RED, RULE, SERIF,
+    apply_style, explain, page_header, pct_cell, section,
 )
 
 st.set_page_config(page_title="Rates & Credit | Market & Credit Pulse", page_icon="🏦", layout="wide")
@@ -47,15 +47,12 @@ def series(name: str) -> pd.Series:
 # the right. On phones the two stack: title first, then the summary.
 head_left, head_right = st.columns([1.5, 1], gap="large")
 with head_left:
-    st.title("Rates & Credit")
-    st.markdown(
-        f'<div class="week-ending">Past week through {latest_date:%B} {latest_date.day}, {latest_date.year}</div>',
-        unsafe_allow_html=True,
-    )
     _asof = rates_credit_asof(fred)
-    st.markdown(
-        f'<p style="font-size:0.85rem;color:#5b6573;margin:-6px 0 8px 0">{_asof[0].upper()}{_asof[1:]}.</p>',
-        unsafe_allow_html=True,
+    page_header(
+        "Rates & Credit",
+        f"Past week through {latest_date:%B} {latest_date.day}, {latest_date.year}",
+        "Rates, spreads and credit conditions",
+        f"{_asof[0].upper()}{_asof[1:]}.",
     )
 
 # --------------------------------------------------------------------------
@@ -149,13 +146,18 @@ if _conditions:
     verdict, color, lines = _conditions
     items = "".join(f'<li style="margin:0 0 6px 0">{l}</li>' for l in lines)
     head_right.markdown(
-        f'<div class="credit-conditions" style="border:1px solid {GRID};border-left:4px solid {color};border-radius:6px;'
-        f'padding:12px 16px 10px 16px;margin:18px 0 10px 0;background:#ffffff">'
-        f'<div style="font-size:0.75rem;letter-spacing:0.06em;text-transform:uppercase;color:#5b6573">'
-        f"Credit conditions today</div>"
-        f'<div style="font-size:1.35rem;font-weight:600;color:{color};margin:2px 0 8px 0">{verdict}</div>'
-        f'<ul style="margin:0 0 4px 1.1rem;padding:0;font-size:0.9rem;line-height:1.45">{items}</ul>'
-        f'<div style="font-size:0.78rem;color:#7a8494;margin-top:6px">Updates on its own as new data comes in. '
+        f'<div class="credit-conditions" style="border:1px solid {RULE};border-top:2px solid {INK};'
+        f'padding:12px 16px 10px 16px;margin:14px 0 10px 0;background:#ffffff">'
+        f'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;'
+        f'border-bottom:1px solid {RULE};padding-bottom:8px;margin-bottom:10px">'
+        f'<span style="font-size:0.72rem;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:{NAVY}">'
+        f"Credit conditions today</span>"
+        f'<span style="font-family:{SERIF.replace(chr(34), chr(39))};font-size:1.35rem;font-weight:700;color:{color};'
+        f'font-variant-numeric:lining-nums">{verdict}</span></div>'
+        f'<ul style="margin:0 0 4px 1.05rem;padding:0;font-size:0.9rem;line-height:1.5;color:{INK};'
+        f'font-variant-numeric:lining-nums">{items}</ul>'
+        f'<div style="font-size:0.74rem;color:{MUTED};margin-top:8px;border-top:1px solid {RULE};padding-top:7px">'
+        "Updates on its own as new data comes in. "
         "The label counts five signals: the weekly move in high-yield spreads, where they sit versus the past "
         "3 years, the CCC-minus-BB gap over a month, the bank lending survey, and regional bank stocks.</div>"
         "</div>",

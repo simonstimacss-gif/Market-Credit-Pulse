@@ -13,6 +13,10 @@ AMBER = "#b7791f"
 GRID = "#e6e9ef"
 MUTED = "#5b6573"
 FONT = "Source Sans Pro, Segoe UI, Helvetica, Arial, sans-serif"
+# The editorial look the Home page set: serif headlines, black rules.
+SERIF = 'Georgia, "Times New Roman", serif'
+INK = "#16191d"
+RULE = "#d6d8dc"
 
 # Plotly settings for every chart: no floating toolbar, and no drag-to-zoom,
 # so swiping on a phone scrolls the page instead of the chart.
@@ -36,20 +40,27 @@ div[data-testid="stToolbarActions"],
 span[data-testid="stMainMenu"],
 div[data-testid="stAppDeployButton"] {{ display: none !important; }}
 
-/* Metric cards */
+/* Metric cards: square, a thin rule box with a black top rule, like a data panel */
 div[data-testid="stMetric"] {{
-    background: #ffffff; border: 1px solid {GRID}; border-top: 3px solid {NAVY};
-    border-radius: 6px; padding: 14px 16px 10px 16px;
+    background: #ffffff; border: 1px solid {RULE}; border-top: 2px solid {INK};
+    border-radius: 0; padding: 12px 14px 10px 14px;
 }}
-div[data-testid="stMetricValue"] {{ font-size: 1.6rem; }}
+div[data-testid="stMetricValue"] {{ font-size: 1.55rem; font-variant-numeric: tabular-nums lining-nums; color: {INK}; }}
 div[data-testid="stMetricLabel"] p {{
-    font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: {MUTED};
+    font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.07em; color: {MUTED}; font-weight: 600;
 }}
+div[data-testid="stMetricDelta"] {{ font-variant-numeric: tabular-nums; }}
 
-/* Headings and notes */
+/* Page header: serif title, then a masthead strip (same as Home) */
+.mast {{ border-top: 2px solid {INK}; border-bottom: 1px solid {INK}; padding: 7px 0; margin: 4px 0 10px 0;
+         display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 20px;
+         font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: {INK}; }}
+.page-note {{ font-size: 0.8rem; color: {MUTED}; margin: 0 0 6px 0; }}
+
+/* Section headings: small caps over a black rule, like Home's */
 .section-title {{
-    font-size: 1.05rem; font-weight: 600; color: {NAVY};
-    border-bottom: 1px solid {GRID}; padding-bottom: 6px; margin: 28px 0 12px 0;
+    font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; color: {INK};
+    border-bottom: 2px solid {INK}; padding-bottom: 5px; margin: 34px 0 14px 0;
 }}
 .week-ending {{ font-size: 1.15rem; font-weight: 600; color: #2b2f36; margin: -8px 0 4px 0; }}
 .explain {{ font-size: 0.86rem; color: #4a5563; margin: -4px 0 6px 0; line-height: 1.45; }}
@@ -59,16 +70,16 @@ div[data-testid="stMetricLabel"] p {{
 .perf-table {{ width: 100%; border-collapse: collapse; font-size: 0.95rem; font-variant-numeric: tabular-nums; border: none !important; }}
 .perf-table th {{
     text-align: right; font-weight: 600; color: {MUTED}; font-size: 0.78rem;
-    text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 2px solid {NAVY}; padding: 8px 10px;
+    text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 2px solid {INK}; padding: 8px 10px;
 }}
 .perf-table th:first-child, .perf-table td:first-child {{ text-align: left; }}
-.perf-table td {{ text-align: right; padding: 9px 10px; border-bottom: 1px solid {GRID}; white-space: nowrap; }}
+.perf-table td {{ text-align: right; padding: 9px 10px; border-bottom: 1px solid {RULE}; white-space: nowrap; }}
 .perf-table td:first-child {{ color: #2b2f36; font-weight: 500; white-space: normal; }}
 .perf-table th, .perf-table td {{ border-left: none !important; border-right: none !important; border-top: none !important; }}
 .perf-table tr:last-child td {{ border-bottom: none; }}
 .perf-table .sub {{ display: block; font-size: 0.75rem; color: #7a8494; font-weight: 400; }}
-.up {{ color: {GREEN}; }}
-.down {{ color: {RED}; }}
+.up {{ color: #1e7b34; }}
+.down {{ color: #b3261e; }}
 
 /* ---------- Mid-width screens (small laptops, tablets) ----------
    A row of six metric cards is too narrow below ~1200px and cuts text off
@@ -107,6 +118,7 @@ div[data-testid="stMetricLabel"] p {{
     .perf-table td {{ padding: 8px 4px; }}
     .perf-table .hide-mobile {{ display: none; }}
     .explain {{ font-size: 0.82rem; }}
+    .mast span:last-child:not(:first-child) {{ display: none; }}
 }}
 </style>
 """
@@ -114,6 +126,14 @@ div[data-testid="stMetricLabel"] p {{
 
 def apply_style() -> None:
     st.markdown(_CSS, unsafe_allow_html=True)
+
+
+def page_header(title: str, left: str, right: str = "", note: str = "") -> None:
+    """Serif page title, the masthead strip under it, and an optional small note."""
+    st.title(title)
+    right_html = f"<span>{right}</span>" if right else ""
+    note_html = f'<div class="page-note">{note}</div>' if note else ""
+    st.markdown(f'<div class="mast"><span>{left}</span>{right_html}</div>{note_html}', unsafe_allow_html=True)
 
 
 def section(title: str) -> None:
