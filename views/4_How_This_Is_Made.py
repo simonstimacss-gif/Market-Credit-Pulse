@@ -103,6 +103,11 @@ whether a number really said what I wrote. Every figure on this site traces back
 - **The credit stress gauge** ranks today's high-yield spread against the past three years, the
   only history FRED publishes, so it's labeled "wide vs. past 3 years" rather than as a verdict.
   The long-run average (1996–2026, from Macrotrends) gives the historical comparison next to it.
+- **Credit conditions today** (top of Rates & Credit) is written by simple rules from the latest data,
+  not by AI, so it updates on its own. Its label counts five signals: the weekly move in high-yield
+  spreads, where they sit versus the past 3 years, the CCC-minus-BB gap over a month, the bank lending
+  survey, and regional bank stocks. Three or more pointing tighter reads "Tightening", one or two
+  "Leaning tighter", and mostly easier signals "Easing".
 - **High yield by rating** splits junk bonds into BB, single-B and CCC & lower. The CCC-minus-BB
   gap is watched because stress usually shows up first in the weakest borrowers.
 - **Sector news and summaries** refresh once a day. Each article is summarized by Claude Haiku from its

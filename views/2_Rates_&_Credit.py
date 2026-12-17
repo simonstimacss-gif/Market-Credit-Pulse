@@ -55,6 +55,110 @@ st.markdown(
 )
 
 # --------------------------------------------------------------------------
+# 0. Credit conditions today: a short summary built from the latest data, so
+#    it changes on its own whenever the data refreshes (FRED daily, prices
+#    after each close). Plain rules, no AI, so every word traces to a number.
+# --------------------------------------------------------------------------
+
+def _change(s: pd.Series, days: int):
+    """Latest value minus the last value on or before `days` earlier."""
+    s = s.dropna()
+    if s.empty:
+        return None
+    before = s[s.index <= s.index[-1] - pd.Timedelta(days=days)]
+    return None if before.empty else s.iloc[-1] - before.iloc[-1]
+
+
+def credit_conditions() -> tuple[str, str, list[str]] | None:
+    hy = series("BAMLH0A0HYM2")
+    if hy.empty:
+        return None
+    hy_now, hy_w = hy.iloc[-1], _change(hy, 7)
+    window = hy[hy.index >= hy.index[-1] - pd.DateOffset(years=5)]
+    pct = (window <= hy_now).mean() * 100
+    years = (window.index[-1] - window.index[0]).days / 365.25
+
+    ig = series("BAMLC0A0CM")
+    gap = (series("BAMLH0A3HYC") - series("BAMLH0A1HYBB")).dropna()
+    gap_m = _change(gap, 30)
+    sloos = series("DRTSCILM")
+    kre_w = None
+    if not prices.empty and "KRE" in prices:
+        k = prices["KRE"].dropna()
+        before = k[k.index <= k.index[-1] - pd.Timedelta(days=7)]
+        kre_w = (k.iloc[-1] / before.iloc[-1] - 1) * 100 if not before.empty else None
+
+    # Each signal counts toward tighter (+1) or easier (-1) conditions.
+    score = 0
+    score += 1 if hy_w is not None and hy_w > 0.10 else (-1 if hy_w is not None and hy_w < -0.10 else 0)
+    score += 1 if pct > 75 else (-1 if pct < 25 else 0)
+    score += 1 if gap_m is not None and gap_m > 0.25 else (-1 if gap_m is not None and gap_m < -0.25 else 0)
+    score += 1 if not sloos.empty and sloos.iloc[-1] > 0 else (-1 if not sloos.empty and sloos.iloc[-1] < 0 else 0)
+    score += 1 if kre_w is not None and kre_w < -3 else (-1 if kre_w is not None and kre_w > 3 else 0)
+    if score >= 3:
+        verdict, color = "Tightening", RED
+    elif score >= 1:
+        verdict, color = "Leaning tighter", AMBER
+    elif score <= -2:
+        verdict, color = "Easing", GREEN
+    else:
+        verdict, color = "Steady", NAVY
+
+    def moved(x, unit="pp"):
+        if x is None or abs(x) < 0.005:
+            return "unchanged"
+        return f"{'up' if x > 0 else 'down'} {abs(x):.2f} {unit}"
+
+    history_word = "below" if hy_now < HY_LONG_RUN["avg"] else "above"
+    lines = [
+        f"<b>High yield:</b> {hy_now:.2f}%, {moved(hy_w)} on the week. That is wider than {pct:.0f}% of days "
+        f"over the past {years:.0f} years, but {history_word} the {HY_LONG_RUN['avg']:.2f}% long-run average.",
+    ]
+    if not ig.empty:
+        lines.append(f"<b>Investment grade:</b> {ig.iloc[-1]:.2f}%, {moved(_change(ig, 7))} on the week.")
+    if not gap.empty:
+        lines.append(
+            f"<b>Weakest borrowers:</b> CCC bonds pay {gap.iloc[-1]:.2f} pp more than BB, "
+            f"{moved(gap_m)} over the past month"
+            + (", so stress is building at the bottom of the ladder." if gap_m is not None and gap_m > 0.25
+               else (", so the riskiest borrowers are getting relief." if gap_m is not None and gap_m < -0.25 else "."))
+        )
+    bank_bits = []
+    if kre_w is not None:
+        bank_bits.append(f"regional bank stocks are {'down' if kre_w < 0 else 'up'} {abs(kre_w):.1f}% on the week")
+    if not sloos.empty:
+        v = sloos.iloc[-1]
+        q = sloos.index[-1]
+        bank_bits.append(
+            f"a net {abs(v):.0f}% of banks are {'tightening' if v > 0 else 'easing'} business loan standards "
+            f"(Q{(q.month - 1) // 3 + 1} {q.year} survey)" if abs(v) >= 0.5 else
+            f"banks left business loan standards about unchanged (Q{(q.month - 1) // 3 + 1} {q.year} survey)"
+        )
+    if bank_bits:
+        lines.append(f"<b>Banks:</b> {bank_bits[0][0].upper()}{bank_bits[0][1:]}" +
+                     (f", and {bank_bits[1]}." if len(bank_bits) > 1 else "."))
+    return verdict, color, lines
+
+
+_conditions = credit_conditions()
+if _conditions:
+    verdict, color, lines = _conditions
+    items = "".join(f'<li style="margin:0 0 4px 0">{l}</li>' for l in lines)
+    st.markdown(
+        f'<div style="border:1px solid {GRID};border-left:4px solid {color};border-radius:6px;'
+        f'padding:12px 16px 8px 16px;margin:4px 0 14px 0;background:#ffffff">'
+        f'<div style="font-size:0.75rem;letter-spacing:0.06em;text-transform:uppercase;color:#5b6573">'
+        f"Credit conditions today</div>"
+        f'<div style="font-size:1.35rem;font-weight:600;color:{color};margin:2px 0 8px 0">{verdict}</div>'
+        f'<ul style="margin:0 0 4px 1.1rem;padding:0;font-size:0.95rem;line-height:1.45">{items}</ul>'
+        f'<div style="font-size:0.78rem;color:#7a8494;margin-top:6px">Updates on its own as new data comes in. '
+        "The label counts five signals: the weekly move in high-yield spreads, where they sit versus the past "
+        "3 years, the CCC-minus-BB gap over a month, the bank lending survey, and regional bank stocks.</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+# --------------------------------------------------------------------------
 # 1. Metric cards
 # --------------------------------------------------------------------------
 
