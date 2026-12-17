@@ -43,17 +43,16 @@ def series(name: str) -> pd.Series:
 # Header
 # --------------------------------------------------------------------------
 
-# The title sits on the left with the credit conditions summary beside it on
-# the right. On phones the two stack: title first, then the summary.
-head_left, head_right = st.columns([1, 2.4], gap="large")
-with head_left:
-    _asof = rates_credit_asof(fred)
-    page_header(
-        "Rates & Credit",
-        f"Past week through {latest_date:%B} {latest_date.day}, {latest_date.year}",
-        "Rates, spreads and credit conditions",
-        f"{_asof[0].upper()}{_asof[1:]}.",
-    )
+# Full-width header like the other pages; the credit conditions summary sits
+# right under it as a full-width panel, the way market pages lead with a
+# summary before the data.
+_asof = rates_credit_asof(fred)
+page_header(
+    "Rates & Credit",
+    f"Past week through {latest_date:%B} {latest_date.day}, {latest_date.year}",
+    "Rates, spreads and credit conditions",
+    f"{_asof[0].upper()}{_asof[1:]}.",
+)
 
 # --------------------------------------------------------------------------
 # 0. Credit conditions today: a short summary built from the latest data, so
@@ -145,9 +144,9 @@ _conditions = credit_conditions()
 if _conditions:
     verdict, color, lines = _conditions
     items = "".join(f'<div class="cc-item">{l}</div>' for l in lines)
-    head_right.markdown(
+    st.markdown(
         f'<div class="credit-conditions" style="border:1px solid {RULE};border-top:2px solid {INK};'
-        f'padding:12px 16px 10px 16px;margin:14px 0 10px 0;background:#ffffff">'
+        f'padding:14px 18px 10px 18px;margin:18px 0 6px 0;background:#ffffff">'
         f'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;'
         f'border-bottom:1px solid {RULE};padding-bottom:8px;margin-bottom:10px">'
         f'<span style="font-size:0.72rem;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:{NAVY}">'
