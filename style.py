@@ -98,6 +98,14 @@ div[data-testid="stMetricLabel"] p {{
     div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]):has(.rating-note) > div[data-testid="stColumn"] {{
         flex: 1 1 100% !important; min-width: 100% !important;
     }}
+    /* The summary/cards row stacks full width on phones, summary first */
+    div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]):has(.credit-conditions) {{
+        flex-direction: column !important;
+    }}
+    div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]):has(.credit-conditions) > div[data-testid="stColumn"] {{
+        flex: 1 1 100% !important; min-width: 100% !important; width: 100% !important;
+    }}
+    div[data-testid="stColumn"]:has(.credit-conditions) {{ order: -1; }}
     div[data-testid="stMetric"] {{ padding: 10px 10px 8px 10px; }}
     div[data-testid="stMetricValue"] {{ font-size: 1.25rem; }}
     div[data-testid="stMetricLabel"] p {{ font-size: 0.7rem; }}
