@@ -81,6 +81,22 @@ div[data-testid="stMetricDelta"] {{ font-variant-numeric: tabular-nums; }}
 .up {{ color: #1e7b34; }}
 .down {{ color: #b3261e; }}
 
+/* Credit conditions strip across the top of Rates & Credit: the four
+   readings side by side, split by thin rules */
+.cc-grid {{ display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 0 2px 0; }}
+.cc-item {{ font-size: 0.88rem; line-height: 1.5; color: {INK}; padding: 0 14px; border-left: 1px solid {RULE};
+            font-variant-numeric: lining-nums; }}
+.cc-item:first-child {{ padding-left: 0; border-left: none; }}
+.cc-item b {{ display: block; font-size: 0.72rem; letter-spacing: 0.07em; text-transform: uppercase; margin-bottom: 2px; }}
+@media (max-width: 1200px) {{
+    .cc-grid {{ grid-template-columns: repeat(2, 1fr); row-gap: 12px; }}
+    .cc-item:nth-child(3) {{ padding-left: 0; border-left: none; }}
+}}
+@media (max-width: 640px) {{
+    .cc-grid {{ grid-template-columns: 1fr; row-gap: 10px; }}
+    .cc-item {{ padding: 0; border-left: none; }}
+}}
+
 /* ---------- Mid-width screens (small laptops, tablets) ----------
    A row of six metric cards is too narrow below ~1200px and cuts text off
    ("4.00–4…"), so it wraps to three per line. */

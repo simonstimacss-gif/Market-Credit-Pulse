@@ -45,7 +45,7 @@ def series(name: str) -> pd.Series:
 
 # The title sits on the left with the credit conditions summary beside it on
 # the right. On phones the two stack: title first, then the summary.
-head_left, head_right = st.columns([1.5, 1], gap="large")
+head_left, head_right = st.columns([1, 2.4], gap="large")
 with head_left:
     _asof = rates_credit_asof(fred)
     page_header(
@@ -144,7 +144,7 @@ def credit_conditions() -> tuple[str, str, list[str]] | None:
 _conditions = credit_conditions()
 if _conditions:
     verdict, color, lines = _conditions
-    items = "".join(f'<li style="margin:0 0 6px 0">{l}</li>' for l in lines)
+    items = "".join(f'<div class="cc-item">{l}</div>' for l in lines)
     head_right.markdown(
         f'<div class="credit-conditions" style="border:1px solid {RULE};border-top:2px solid {INK};'
         f'padding:12px 16px 10px 16px;margin:14px 0 10px 0;background:#ffffff">'
@@ -154,8 +154,7 @@ if _conditions:
         f"Credit conditions today</span>"
         f'<span style="font-family:{SERIF.replace(chr(34), chr(39))};font-size:1.35rem;font-weight:700;color:{color};'
         f'font-variant-numeric:lining-nums">{verdict}</span></div>'
-        f'<ul style="margin:0 0 4px 1.05rem;padding:0;font-size:0.9rem;line-height:1.5;color:{INK};'
-        f'font-variant-numeric:lining-nums">{items}</ul>'
+        f'<div class="cc-grid">{items}</div>'
         f'<div style="font-size:0.74rem;color:{MUTED};margin-top:8px;border-top:1px solid {RULE};padding-top:7px">'
         "Updates on its own as new data comes in. "
         "The label counts five signals: the weekly move in high-yield spreads, where they sit versus the past "
