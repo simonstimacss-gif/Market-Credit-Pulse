@@ -43,16 +43,20 @@ def series(name: str) -> pd.Series:
 # Header
 # --------------------------------------------------------------------------
 
-st.title("Rates & Credit")
-st.markdown(
-    f'<div class="week-ending">Past week through {latest_date:%B} {latest_date.day}, {latest_date.year}</div>',
-    unsafe_allow_html=True,
-)
-_asof = rates_credit_asof(fred)
-st.markdown(
-    f'<p style="font-size:0.85rem;color:#5b6573;margin:-6px 0 8px 0">{_asof[0].upper()}{_asof[1:]}.</p>',
-    unsafe_allow_html=True,
-)
+# The title sits on the left with the credit conditions summary beside it on
+# the right. On phones the two stack: title first, then the summary.
+head_left, head_right = st.columns([1.5, 1], gap="large")
+with head_left:
+    st.title("Rates & Credit")
+    st.markdown(
+        f'<div class="week-ending">Past week through {latest_date:%B} {latest_date.day}, {latest_date.year}</div>',
+        unsafe_allow_html=True,
+    )
+    _asof = rates_credit_asof(fred)
+    st.markdown(
+        f'<p style="font-size:0.85rem;color:#5b6573;margin:-6px 0 8px 0">{_asof[0].upper()}{_asof[1:]}.</p>',
+        unsafe_allow_html=True,
+    )
 
 # --------------------------------------------------------------------------
 # 0. Credit conditions today: a short summary built from the latest data, so
@@ -140,17 +144,13 @@ def credit_conditions() -> tuple[str, str, list[str]] | None:
     return verdict, color, lines
 
 
-# The summary sits in a column on the right of the rate cards and Fed note.
-# On phones the columns stack and CSS (style.py) moves the summary first.
-top_main, top_side = st.columns([2.3, 1], gap="large")
-
 _conditions = credit_conditions()
 if _conditions:
     verdict, color, lines = _conditions
     items = "".join(f'<li style="margin:0 0 6px 0">{l}</li>' for l in lines)
-    top_side.markdown(
+    head_right.markdown(
         f'<div class="credit-conditions" style="border:1px solid {GRID};border-left:4px solid {color};border-radius:6px;'
-        f'padding:12px 16px 10px 16px;margin:6px 0 14px 0;background:#ffffff">'
+        f'padding:12px 16px 10px 16px;margin:18px 0 10px 0;background:#ffffff">'
         f'<div style="font-size:0.75rem;letter-spacing:0.06em;text-transform:uppercase;color:#5b6573">'
         f"Credit conditions today</div>"
         f'<div style="font-size:1.35rem;font-weight:600;color:{color};margin:2px 0 8px 0">{verdict}</div>'
@@ -166,102 +166,99 @@ if _conditions:
 # 1. Metric cards
 # --------------------------------------------------------------------------
 
-with top_main:
-    section("Rates and spreads, past week")
-    # Fed policy decision dates (the second day of each FOMC meeting), from the
-    # Fed's calendar: federalreserve.gov/monetarypolicy/fomccalendars.htm
-    # October 2027 is a strategy-only meeting with no decision, so it's left out.
-    FOMC_DECISIONS = [
-        "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09",
-        "2027-07-28", "2027-09-15", "2027-11-17", "2028-01-26",
-    ]
-    # Market expectation for the next decision comes from the newest weekly
-    # commentary, from a hidden line like this at the bottom of the .md file:
-    #   <!-- fed-odds: 69% chance of another 25 bp hike | meeting=2027-01-27 |
-    #        source=CME FedWatch via Reuters | as_of=Dec 11 | url=https://... -->
-    # So updating the odds is part of writing each Monday's commentary.
-    def latest_fed_outlook() -> dict | None:
-        folder = Path(__file__).resolve().parent.parent / "commentary"
-        for path in sorted(folder.glob("*.md"), reverse=True):
-            match = re.search(r"<!--\s*fed-odds:(.*?)-->", path.read_text(encoding="utf-8"), flags=re.S)
-            if match:
-                parts = [p.strip() for p in match.group(1).split("|")]
-                outlook = {"text": parts[0]}
-                outlook.update(p.split("=", 1) for p in parts[1:] if "=" in p)
-                return outlook
-        return None
+section("Rates and spreads, past week")
+# Fed policy decision dates (the second day of each FOMC meeting), from the
+# Fed's calendar: federalreserve.gov/monetarypolicy/fomccalendars.htm
+# October 2027 is a strategy-only meeting with no decision, so it's left out.
+FOMC_DECISIONS = [
+    "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09",
+    "2027-07-28", "2027-09-15", "2027-11-17", "2028-01-26",
+]
+# Market expectation for the next decision comes from the newest weekly
+# commentary, from a hidden line like this at the bottom of the .md file:
+#   <!-- fed-odds: 69% chance of another 25 bp hike | meeting=2027-01-27 |
+#        source=CME FedWatch via Reuters | as_of=Dec 11 | url=https://... -->
+# So updating the odds is part of writing each Monday's commentary.
+def latest_fed_outlook() -> dict | None:
+    folder = Path(__file__).resolve().parent.parent / "commentary"
+    for path in sorted(folder.glob("*.md"), reverse=True):
+        match = re.search(r"<!--\s*fed-odds:(.*?)-->", path.read_text(encoding="utf-8"), flags=re.S)
+        if match:
+            parts = [p.strip() for p in match.group(1).split("|")]
+            outlook = {"text": parts[0]}
+            outlook.update(p.split("=", 1) for p in parts[1:] if "=" in p)
+            return outlook
+    return None
 
 
-    FED_OUTLOOK = latest_fed_outlook()
+FED_OUTLOOK = latest_fed_outlook()
 
-    CARDS = [
-        # (FRED id, label, delta color)
-        # Yields moving up or down isn't simply good or bad, so they're shown in gray.
-        ("FED", "Fed Funds Target", "off"),
-        ("DGS2", "2-Year Yield", "off"),
-        ("DGS10", "10-Year Yield", "off"),
-        ("T10Y2Y", "Yield Curve (10y−2y)", "off"),
-        # Wider credit spreads mean more perceived risk, so increases show in red.
-        ("BAMLC0A0CM", "IG Spread", "inverse"),
-        ("BAMLH0A0HYM2", "HY Spread", "inverse"),
-    ]
-    upper, lower = series("DFEDTARU"), series("DFEDTARL")
-    has_range = not upper.empty and not lower.empty
-    # Show only cards that have data, so a missing series never shows "n/a".
-    CARDS = [c for c in CARDS if c[0] in fred_changes.index or (c[0] == "FED" and (has_range or "DFF" in fred_changes.index))]
-    cards = []  # three cards per row, so they fit beside the summary
-    for _i in range(0, len(CARDS), 3):
-        cards += st.columns(3)
-    for column, (code, label, delta_color) in zip(cards, CARDS):
-        if code == "FED":
-            # The Fed sets a range and only moves it at its meetings, so the card
-            # shows the whole range with no weekly change.
-            if has_range:
-                column.metric(label, f"{lower.iloc[-1]:.2f}–{upper.iloc[-1]:.2f}%")
-            else:
-                column.metric("Fed Funds (effective)", f"{fred_changes.loc['DFF', 'Latest']:.2f}%")
-            continue
-        row = fred_changes.loc[code]
-        weekly = row["Weekly (pp)"]
-        column.metric(
-            label=label,
-            # The yield curve is a gap between two yields, so it's in pp like its change.
-            value=f"{row['Latest']:+.2f} pp" if code == "T10Y2Y" else f"{row['Latest']:.2f}%",
-            delta=None if pd.isna(weekly) else f"{weekly:+.2f} pp w/w",
-            delta_color=delta_color,
-        )
+CARDS = [
+    # (FRED id, label, delta color)
+    # Yields moving up or down isn't simply good or bad, so they're shown in gray.
+    ("FED", "Fed Funds Target", "off"),
+    ("DGS2", "2-Year Yield", "off"),
+    ("DGS10", "10-Year Yield", "off"),
+    ("T10Y2Y", "Yield Curve (10y−2y)", "off"),
+    # Wider credit spreads mean more perceived risk, so increases show in red.
+    ("BAMLC0A0CM", "IG Spread", "inverse"),
+    ("BAMLH0A0HYM2", "HY Spread", "inverse"),
+]
+upper, lower = series("DFEDTARU"), series("DFEDTARL")
+has_range = not upper.empty and not lower.empty
+# Show only cards that have data, so a missing series never shows "n/a".
+CARDS = [c for c in CARDS if c[0] in fred_changes.index or (c[0] == "FED" and (has_range or "DFF" in fred_changes.index))]
+cards = st.columns(len(CARDS))
+for column, (code, label, delta_color) in zip(cards, CARDS):
+    if code == "FED":
+        # The Fed sets a range and only moves it at its meetings, so the card
+        # shows the whole range with no weekly change.
+        if has_range:
+            column.metric(label, f"{lower.iloc[-1]:.2f}–{upper.iloc[-1]:.2f}%")
+        else:
+            column.metric("Fed Funds (effective)", f"{fred_changes.loc['DFF', 'Latest']:.2f}%")
+        continue
+    row = fred_changes.loc[code]
+    weekly = row["Weekly (pp)"]
+    column.metric(
+        label=label,
+        # The yield curve is a gap between two yields, so it's in pp like its change.
+        value=f"{row['Latest']:+.2f} pp" if code == "T10Y2Y" else f"{row['Latest']:.2f}%",
+        delta=None if pd.isna(weekly) else f"{weekly:+.2f} pp w/w",
+        delta_color=delta_color,
+    )
 
-    # A small note on the Fed: its last move, its next decision, and what markets expect.
-    parts = []
-    if has_range:
-        moves = upper[upper.diff().fillna(0) != 0]
-        if not moves.empty:
-            last_move = moves.index[-1]
-            step = upper.loc[last_move] - upper[upper.index < last_move].iloc[-1]
-            verb = "raised" if step > 0 else "cut"
-            parts.append(
-                f"Last move: {verb} {abs(step) * 100:.0f} bp, effective {last_move:%B} {last_move.day}, {last_move.year} "
-                "(Federal Reserve, via FRED)."
-            )
-    today = pd.Timestamp.now(tz="America/New_York").normalize().tz_localize(None)
-    upcoming = [pd.Timestamp(d) for d in FOMC_DECISIONS if pd.Timestamp(d) >= today]
-    if upcoming:
-        nxt = upcoming[0]
+# A small note on the Fed: its last move, its next decision, and what markets expect.
+parts = []
+if has_range:
+    moves = upper[upper.diff().fillna(0) != 0]
+    if not moves.empty:
+        last_move = moves.index[-1]
+        step = upper.loc[last_move] - upper[upper.index < last_move].iloc[-1]
+        verb = "raised" if step > 0 else "cut"
         parts.append(
-            f"Next decision: {nxt:%B} {nxt.day}, {nxt.year} "
-            f'(<a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank">Fed meeting calendar</a>).'
+            f"Last move: {verb} {abs(step) * 100:.0f} bp, effective {last_move:%B} {last_move.day}, {last_move.year} "
+            "(Federal Reserve, via FRED)."
         )
-        if FED_OUTLOOK and FED_OUTLOOK.get("meeting") == f"{nxt:%Y-%m-%d}":
-            source = FED_OUTLOOK.get("source", "source")
-            if FED_OUTLOOK.get("url"):
-                source = f'<a href="{FED_OUTLOOK["url"]}" target="_blank">{source}</a>'
-            as_of = f", {FED_OUTLOOK['as_of']}" if FED_OUTLOOK.get("as_of") else ""
-            parts.append(f"Futures markets priced about a {FED_OUTLOOK['text']} ({source}{as_of}).")
-    if parts:
-        st.markdown(
-            f'<p style="font-size:0.9rem;color:#5b6573;margin:10px 0 0 0"><b>Fed:</b> {" ".join(parts)}</p>',
-            unsafe_allow_html=True,
-        )
+today = pd.Timestamp.now(tz="America/New_York").normalize().tz_localize(None)
+upcoming = [pd.Timestamp(d) for d in FOMC_DECISIONS if pd.Timestamp(d) >= today]
+if upcoming:
+    nxt = upcoming[0]
+    parts.append(
+        f"Next decision: {nxt:%B} {nxt.day}, {nxt.year} "
+        f'(<a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank">Fed meeting calendar</a>).'
+    )
+    if FED_OUTLOOK and FED_OUTLOOK.get("meeting") == f"{nxt:%Y-%m-%d}":
+        source = FED_OUTLOOK.get("source", "source")
+        if FED_OUTLOOK.get("url"):
+            source = f'<a href="{FED_OUTLOOK["url"]}" target="_blank">{source}</a>'
+        as_of = f", {FED_OUTLOOK['as_of']}" if FED_OUTLOOK.get("as_of") else ""
+        parts.append(f"Futures markets priced about a {FED_OUTLOOK['text']} ({source}{as_of}).")
+if parts:
+    st.markdown(
+        f'<p style="font-size:0.9rem;color:#5b6573;margin:10px 0 0 0"><b>Fed:</b> {" ".join(parts)}</p>',
+        unsafe_allow_html=True,
+    )
 
 # --------------------------------------------------------------------------
 # 2. Credit spreads, last 2 years
