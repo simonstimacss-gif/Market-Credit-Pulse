@@ -9,7 +9,7 @@ import streamlit.components.v1 as components
 import yfinance as yf
 
 from data import calculate_changes, data_version, load_saved_data, stock_date
-from keypoints import key_points
+from keypoints import key_points, news_tone
 from style import INK, MUTED as _MUTED, RULE, SERIF, apply_style, key_points_box, page_header
 from summaries import summarize_stories
 
@@ -299,11 +299,57 @@ facts.append(f"Prices through the {week_ending:%B} {week_ending.day} close.")
 
 with st.spinner("Writing today's key points..."):
     _points = key_points("equities", facts, f"{week_ending:%Y-%m-%d}")
-if _points:
+
+
+def market_read() -> tuple[str, str] | None:
+    """
+    The day's read for stocks, from six signals that each count +1 (bullish),
+    -1 (bearish) or 0: the S&P 500's day and week, its 50-day trend, how many
+    sectors rose on the week, the VIX's weekly move, and the headline tone.
+    """
+    spx = prices["^GSPC"].dropna() if "^GSPC" in prices else pd.Series(dtype=float)
+    if len(spx) < 50:
+        return None
+    score = 0
+    day = _day_change("^GSPC")
+    if day is not None:
+        score += 1 if day > 0.5 else (-1 if day < -0.5 else 0)
+    week = changes.loc["^GSPC", "Weekly (%)"]
+    if not pd.isna(week):
+        score += 1 if week > 1 else (-1 if week < -1 else 0)
+    score += 1 if spx.iloc[-1] > spx.iloc[-50:].mean() else -1
+    if _sector_week:
+        up = sum(v > 0 for v in _sector_week.values())
+        score += 1 if up >= 8 else (-1 if up <= 3 else 0)
+    if "^VIX" in changes.index and not pd.isna(changes.loc["^VIX", "Weekly (%)"]):
+        v = changes.loc["^VIX", "Weekly (%)"]
+        score += 1 if v < -5 else (-1 if v > 5 else 0)
+    tone = news_tone("equities", f"{week_ending:%Y-%m-%d}")
+    score += {"positive": 1, "negative": -1}.get(tone, 0)
+    if score >= 3:
+        return "Bullish", GREEN
+    if score >= 1:
+        return "Leaning bullish", GREEN
+    if score <= -3:
+        return "Bearish", RED
+    if score <= -1:
+        return "Leaning bearish", RED
+    return "Neutral", NAVY
+
+
+_read = market_read()
+_read_note = (
+    " The label on the right is the site's own daily read, from six signals: the S&P 500's move on the day "
+    "and on the week, whether it sits above its 50-day average, how many of the 11 sectors rose on the week, "
+    "the VIX's weekly move, and the tone of the day's headlines. Not investment advice."
+) if _read else ""
+if _points or _read:
     key_points_box(
-        "Key points today", _points,
-        "Written by AI (Claude) from this page's data and the day's market headlines, checked so every "
-        "number matches the data or the linked story. Updates as news and data come in.",
+        "Key points today", _points or [],
+        ("Written by AI (Claude) from this page's data and the day's market headlines, checked so every "
+         "number matches the data or the linked story. Updates as news and data come in." if _points else "")
+        + _read_note,
+        *(_read or ("", "")),
     )
 
 # --------------------------------------------------------------------------

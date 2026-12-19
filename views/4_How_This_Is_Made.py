@@ -109,6 +109,12 @@ whether a number really said what I wrote. Every figure on this site traces back
   point that fails. They refresh when a new day starts or new data arrives, well under a cent a day,
   inside the same 10-cent daily cap. If the AI isn't available, Rates & Credit shows its rule-based
   readings instead.
+- **The daily stock read** (Bullish, Leaning bullish, Neutral, Leaning bearish or Bearish, top right of
+  Equities) is set by simple rules. Six signals each count +1 or −1: the S&P 500's move on the day
+  (±0.5%) and on the week (±1%), whether it sits above its 50-day average, how many of the 11 sectors
+  rose on the week (8 or more, or 3 or fewer), the VIX's weekly move (±5%), and whether the day's
+  headlines read positive or negative (judged by Claude alongside the key points). A total of 3 or more
+  reads "Bullish", 1 or 2 "Leaning bullish", 0 "Neutral", and the same on the bearish side.
 - **The credit label** (Tightening, Leaning tighter, Steady or Easing, top right of Rates & Credit) is
   set by simple rules from the latest data, not by AI. It counts five signals: the weekly move in high-yield
   spreads, where they sit versus the past 3 years, the CCC-minus-BB gap over a month, the bank lending

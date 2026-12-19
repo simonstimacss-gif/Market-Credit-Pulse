@@ -61,7 +61,9 @@ differently or invent a number.
 explains a move, just state the move. Do not guess at causes.
 - Plain, neutral, factual wording like a wire-service market wrap. No advice, no predictions, \
 no hype words.
-- Cover different things: do not repeat one fact across points."""
+- Cover different things: do not repeat one fact across points.
+
+Also give news_tone: "positive", "negative" or "mixed", the overall tone of the HEADLINES alone for this page's market. Use "mixed" unless the headlines clearly lean one way."""
 
 
 class KeyPoint(BaseModel):
@@ -72,6 +74,7 @@ class KeyPoint(BaseModel):
 
 class KeyPoints(BaseModel):
     points: list[KeyPoint]
+    news_tone: str  # "positive", "negative" or "mixed": the overall tone of the headlines
 
 
 # --------------------------------------------------------------------------
@@ -163,8 +166,8 @@ def key_points(page: str, facts: list[str], data_date: str) -> list[dict] | None
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     key = f"{page}|{today}|{data_date}"
     cache = _load()
-    if key in cache:
-        return cache[key]
+    if key in cache and isinstance(cache[key], dict):
+        return cache[key]["points"]
 
     api_key = get_anthropic_api_key()
     if not api_key:
@@ -221,7 +224,15 @@ def key_points(page: str, facts: list[str], data_date: str) -> list[dict] | None
         return None
 
     # Keep only today's entries so the file stays small.
+    tone = response.parsed_output.news_tone.strip().lower()
     cache = {k: v for k, v in cache.items() if f"|{today}|" in k}
-    cache[key] = points[:4]
+    cache[key] = {"points": points[:4], "tone": tone if tone in ("positive", "negative", "mixed") else "mixed"}
     _save(cache)
     return points[:4]
+
+
+def news_tone(page: str, data_date: str) -> str | None:
+    """The headline tone saved with today's key points, or None if there are none."""
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    entry = _load().get(f"{page}|{today}|{data_date}")
+    return entry.get("tone") if isinstance(entry, dict) else None
