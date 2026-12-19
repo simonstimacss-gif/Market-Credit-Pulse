@@ -16,7 +16,7 @@ import streamlit as st
 # old copy of the site's own helper modules in memory, so a page asking for a
 # new name gets an ImportError. Reload any helper whose file has changed since
 # it was loaded (the entry file runs before every page, so this always runs first).
-for _name in ("style", "data", "summaries", "keypoints"):
+for _name in ("style", "data", "summaries", "keypoints", "news"):
     _module = sys.modules.get(_name)
     if _module is None:
         continue

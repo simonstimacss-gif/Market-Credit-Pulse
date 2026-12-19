@@ -11,6 +11,7 @@ from style import (
     apply_style, explain, key_points_box, page_header, pct_cell, section,
 )
 from keypoints import key_points
+from news import news_section
 
 st.set_page_config(page_title="Rates & Credit | Market & Credit Pulse", page_icon="🏦", layout="wide")
 apply_style()
@@ -290,6 +291,18 @@ if _conditions:
                 "the bank lending survey, and regional bank stocks.",
                 verdict, color,
             )
+
+# --------------------------------------------------------------------------
+# 1b. Latest rates and credit news, with an AI summary and student takeaway
+# --------------------------------------------------------------------------
+
+section("Latest rates and credit news")
+st.markdown(
+    '<div class="news-hint">The newest stories on bonds, credit, banks and interest rates, from the Yahoo Finance '
+    "feeds for high-yield, investment-grade and Treasury bond funds and regional banks.</div>",
+    unsafe_allow_html=True,
+)
+news_section(["HYG", "JNK", "LQD", "BKLN", "TLT", "^TNX", "KRE"], "credit markets, interest rates and banks")
 
 # --------------------------------------------------------------------------
 # 2. Credit spreads, last 2 years
