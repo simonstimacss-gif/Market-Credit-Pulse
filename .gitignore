@@ -20,6 +20,7 @@ Thumbs.db
 data/*.csv
 data/summaries.json
 data/ai_spend.json
+data/keypoints.json
 
 # Half-written downloads
 data/*.tmp

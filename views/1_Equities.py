@@ -9,7 +9,8 @@ import streamlit.components.v1 as components
 import yfinance as yf
 
 from data import calculate_changes, data_version, load_saved_data, stock_date
-from style import INK, MUTED as _MUTED, RULE, SERIF, apply_style, page_header
+from keypoints import key_points
+from style import INK, MUTED as _MUTED, RULE, SERIF, apply_style, key_points_box, page_header
 from summaries import summarize_stories
 
 st.set_page_config(page_title="Equities | Market & Credit Pulse", page_icon="📈", layout="wide")
@@ -263,6 +264,47 @@ page_header(
     f"Past week through {week_ending:%B} {week_ending.day}, {week_ending.year}",
     "Indexes, sectors and news",
 )
+
+
+# --------------------------------------------------------------------------
+# Key points of the day: written by Claude from the facts below plus the
+# day's market headlines, a few times a day at most. Hidden if the AI isn't
+# available, since the cards right below already show the numbers.
+# --------------------------------------------------------------------------
+
+def _day_change(ticker: str):
+    s = prices[ticker].dropna() if ticker in prices else pd.Series(dtype=float)
+    return (s.iloc[-1] / s.iloc[-2] - 1) * 100 if len(s) > 1 else None
+
+
+facts = []
+for t in INDEXES + ["^VIX", "CL=F", "GC=F", "DX-Y.NYB"]:
+    if t not in changes.index:
+        continue
+    r, d = changes.loc[t], _day_change(t)
+    bits = [f"{SHORT_NAMES[t]} at {r['Latest']:,.2f}"]
+    if d is not None:
+        bits.append(f"{d:+.2f}% on the day")
+    if not pd.isna(r["Weekly (%)"]):
+        bits.append(f"{r['Weekly (%)']:+.2f}% on the week")
+    if not pd.isna(r["YTD (%)"]):
+        bits.append(f"{r['YTD (%)']:+.2f}% year to date")
+    facts.append(", ".join(bits) + ".")
+_sector_week = {SECTOR_FULL_NAMES[t]: changes.loc[t, "Weekly (%)"] for t in SECTORS if t in changes.index}
+_sector_week = {k: v for k, v in _sector_week.items() if not pd.isna(v)}
+if _sector_week:
+    facts.append("Sector moves on the week: " + "; ".join(
+        f"{k} {v:+.2f}%" for k, v in sorted(_sector_week.items(), key=lambda kv: -kv[1])) + ".")
+facts.append(f"Prices through the {week_ending:%B} {week_ending.day} close.")
+
+with st.spinner("Writing today's key points..."):
+    _points = key_points("equities", facts, f"{week_ending:%Y-%m-%d}")
+if _points:
+    key_points_box(
+        "Key points today", _points,
+        "Written by AI (Claude) from this page's data and the day's market headlines, checked so every "
+        "number matches the data or the linked story. Updates as news and data come in.",
+    )
 
 # --------------------------------------------------------------------------
 # 1. Metric cards

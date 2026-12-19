@@ -8,8 +8,9 @@ import streamlit as st
 from data import HY_LONG_RUN, calculate_changes, data_version, load_saved_data, rates_credit_asof, series_date, stock_date
 from style import (
     AMBER, CHART_CONFIG, CHART_LAYOUT, GREEN, GRID, INK, MUTED, NAVY, RED, RULE, SERIF,
-    apply_style, explain, page_header, pct_cell, section,
+    apply_style, explain, key_points_box, page_header, pct_cell, section,
 )
+from keypoints import key_points
 
 st.set_page_config(page_title="Rates & Credit | Market & Credit Pulse", page_icon="🏦", layout="wide")
 apply_style()
@@ -141,26 +142,9 @@ def credit_conditions() -> tuple[str, str, list[str]] | None:
 
 
 _conditions = credit_conditions()
-if _conditions:
-    verdict, color, lines = _conditions
-    items = "".join(f'<div class="cc-item">{l}</div>' for l in lines)
-    st.markdown(
-        f'<div class="credit-conditions" style="border:1px solid {RULE};border-top:2px solid {INK};'
-        f'padding:14px 18px 10px 18px;margin:18px 0 6px 0;background:#ffffff">'
-        f'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;'
-        f'border-bottom:1px solid {RULE};padding-bottom:8px;margin-bottom:10px">'
-        f'<span style="font-size:0.72rem;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:{NAVY}">'
-        f"Credit conditions today</span>"
-        f'<span style="font-family:{SERIF.replace(chr(34), chr(39))};font-size:1.35rem;font-weight:700;color:{color};'
-        f'font-variant-numeric:lining-nums">{verdict}</span></div>'
-        f'<div class="cc-grid">{items}</div>'
-        f'<div style="font-size:0.74rem;color:{MUTED};margin-top:8px;border-top:1px solid {RULE};padding-top:7px">'
-        "Updates on its own as new data comes in. "
-        "The label counts five signals: the weekly move in high-yield spreads, where they sit versus the past "
-        "3 years, the CCC-minus-BB gap over a month, the bank lending survey, and regional bank stocks.</div>"
-        "</div>",
-        unsafe_allow_html=True,
-    )
+# The panel is filled in after the Fed note below, so the key points can use
+# the Fed facts too. It still shows here, right under the header.
+key_points_slot = st.empty()
 
 # --------------------------------------------------------------------------
 # 1. Metric cards
@@ -259,6 +243,53 @@ if parts:
         f'<p style="font-size:0.9rem;color:#5b6573;margin:10px 0 0 0"><b>Fed:</b> {" ".join(parts)}</p>',
         unsafe_allow_html=True,
     )
+
+# --------------------------------------------------------------------------
+# Key points of the day (top of the page): written by Claude from the facts
+# below plus the day's rates and credit headlines, a few times a day at most.
+# Falls back to the rule-based credit readings if the AI isn't available.
+# --------------------------------------------------------------------------
+
+def _plain(text: str) -> str:
+    return re.sub(r"<[^>]+>", "", text)
+
+
+if _conditions:
+    verdict, color, lines = _conditions
+    facts = [f"The site's credit conditions label today is {verdict}."] + [_plain(l) for l in lines]
+    for code, name in [("DGS2", "2-year Treasury yield"), ("DGS10", "10-year Treasury yield")]:
+        if code in fred_changes.index:
+            r = fred_changes.loc[code]
+            if not pd.isna(r["Weekly (pp)"]):
+                facts.append(f"{name} {r['Latest']:.2f}%, {r['Weekly (pp)']:+.2f} pp on the week.")
+    if "T10Y2Y" in fred_changes.index:
+        facts.append(f"Yield curve (10-year minus 2-year) {fred_changes.loc['T10Y2Y', 'Latest']:+.2f} pp.")
+    if has_range:
+        facts.append(f"Fed funds target range {lower.iloc[-1]:.2f}% to {upper.iloc[-1]:.2f}%.")
+    facts += [_plain(p) for p in parts]
+
+    with key_points_slot.container():
+        points = key_points("credit", facts, f"{fred.index[-1]:%Y-%m-%d}")
+        if points:
+            key_points_box(
+                "Key points today", points,
+                "Written by AI (Claude) from this page's data and the day's rates and credit headlines, "
+                "checked so every number matches the data or the linked story. Updates as news and data come in. "
+                f"The label on the right is the site's own credit read, from five signals: the weekly move in "
+                "high-yield spreads, where they sit versus the past 3 years, the CCC-minus-BB gap over a month, "
+                "the bank lending survey, and regional bank stocks.",
+                verdict, color,
+            )
+        else:
+            key_points_box(
+                "Credit conditions today",
+                [{"label": re.match(r"<b>(.*?):?</b>", l).group(1).rstrip(":"), "html": re.sub(r"^<b>.*?</b>\s*", "", l)}
+                 for l in lines],
+                "Updates on its own as new data comes in. The label counts five signals: the weekly move in "
+                "high-yield spreads, where they sit versus the past 3 years, the CCC-minus-BB gap over a month, "
+                "the bank lending survey, and regional bank stocks.",
+                verdict, color,
+            )
 
 # --------------------------------------------------------------------------
 # 2. Credit spreads, last 2 years

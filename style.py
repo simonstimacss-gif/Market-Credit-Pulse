@@ -87,6 +87,7 @@ div[data-testid="stMetricDelta"] {{ font-variant-numeric: tabular-nums; }}
 .cc-item {{ font-size: 0.88rem; line-height: 1.5; color: {INK}; padding: 0 14px; border-left: 1px solid {RULE};
             font-variant-numeric: lining-nums; }}
 .cc-item:first-child {{ padding-left: 0; border-left: none; }}
+.cc-item a.kp-src {{ font-size: 0.74rem; color: {NAVY}; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }}
 .cc-item b {{ display: block; font-size: 0.72rem; letter-spacing: 0.07em; text-transform: uppercase; margin-bottom: 2px; }}
 @media (max-width: 1200px) {{
     .cc-grid {{ grid-template-columns: repeat(2, 1fr); row-gap: 12px; }}
@@ -150,6 +151,39 @@ def page_header(title: str, left: str, right: str = "", note: str = "") -> None:
     right_html = f"<span>{right}</span>" if right else ""
     note_html = f'<div class="page-note">{note}</div>' if note else ""
     st.markdown(f'<div class="mast"><span>{left}</span>{right_html}</div>{note_html}', unsafe_allow_html=True)
+
+
+def key_points_box(title: str, points: list[dict], note: str, verdict: str = "", color: str = "") -> None:
+    """
+    The "Key points of the day" panel under a page header: a small-caps title,
+    an optional verdict on the right, the points side by side, and a note.
+    Each point is {"label", "text" (plain text), "url", "provider"}, or
+    {"label", "html"} for points the site wrote itself.
+    """
+    import html as _html
+
+    cells = []
+    for p in points:
+        body = p.get("html") or _html.escape(p["text"])
+        if p.get("url"):
+            body += (f' <a class="kp-src" href="{_html.escape(p["url"])}" target="_blank" rel="noopener">'
+                     f'{_html.escape(p.get("provider") or "Source")}</a>')
+        cells.append(f'<div class="cc-item"><b>{_html.escape(p["label"])}</b>{body}</div>')
+    serif = SERIF.replace(chr(34), chr(39))
+    right = (f'<span style="font-family:{serif};font-size:1.35rem;font-weight:700;color:{color};'
+             f'font-variant-numeric:lining-nums">{verdict}</span>') if verdict else ""
+    st.markdown(
+        f'<div class="credit-conditions" style="border:1px solid {RULE};border-top:2px solid {INK};'
+        f'padding:14px 18px 10px 18px;margin:18px 0 6px 0;background:#ffffff">'
+        f'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;'
+        f'border-bottom:1px solid {RULE};padding-bottom:8px;margin-bottom:10px">'
+        f'<span style="font-size:0.72rem;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;color:{NAVY}">'
+        f"{title}</span>{right}</div>"
+        f'<div class="cc-grid">{"".join(cells)}</div>'
+        f'<div style="font-size:0.74rem;color:{MUTED};margin-top:8px;border-top:1px solid {RULE};padding-top:7px">'
+        f"{note}</div></div>",
+        unsafe_allow_html=True,
+    )
 
 
 def section(title: str) -> None:
