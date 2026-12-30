@@ -454,8 +454,8 @@ else:
     )
 
 st.markdown(
-    f'<p class="source-note">Source: Federal Reserve Bank of St. Louis (FRED); '
-    f"Federal Reserve (fed funds target range, Senior Loan Officer Survey) via FRED; Federal Reserve FOMC "
+    f'<p class="source-note">Source: Board of Governors of the Federal Reserve System (Treasury yields, '
+    f"fed funds target range, Senior Loan Officer Survey) and Federal Reserve Bank of St. Louis (yield curve), retrieved from FRED; Federal Reserve FOMC "
     f"meeting calendar; CME FedWatch odds as reported by Reuters; credit spreads are ICE BofA indexes, linked on FRED and not shown here; ETF prices from Yahoo Finance. Data as of "
     f"{series_date(fred, ['DGS2', 'DGS10']):%Y-%m-%d} for Treasury yields"
     + (f", {stock_date(prices):%Y-%m-%d} close for ETF prices" if not prices.empty else "")

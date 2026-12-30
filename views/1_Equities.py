@@ -45,7 +45,6 @@ st.markdown(
         display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid {RULE}; align-items: flex-start;
     }}
     .news-card:last-child {{ border-bottom: none; }}
-    .news-card img {{ width: 120px; height: 84px; object-fit: cover; border-radius: 0; flex-shrink: 0; }}
     .news-title {{ font-family: {SERIF}; font-size: 1.06rem; font-weight: 700; line-height: 1.3;
                    font-variant-numeric: lining-nums; }}
     .news-title a {{ color: {INK}; text-decoration: none; }}
@@ -70,7 +69,6 @@ st.markdown(
     @media (max-width: 640px) {{
         .perf-table .last {{ display: none; }}
 
-        .news-card img {{ width: 84px; height: 64px; }}
         .news-title {{ font-size: 0.92rem; }}
         .news-summary {{ font-size: 0.84rem; }}
         /* Yahoo's own blurbs can be long; AI summaries are already short */
@@ -210,11 +208,6 @@ def get_news(tickers: tuple[str, ...], day: str, days: int = 7, limit: int = 8) 
         if published < cutoff:
             continue
 
-        thumbnail = None
-        resolutions = (content.get("thumbnail") or {}).get("resolutions") or []
-        small = [r for r in resolutions if r.get("tag") == "170x128"]
-        if small or resolutions:
-            thumbnail = (small or resolutions)[0].get("url")
 
         blurb = (content.get("summary") or "").strip()
         if blurb and blurb[:120] in seen_blurbs:
@@ -227,7 +220,6 @@ def get_news(tickers: tuple[str, ...], day: str, days: int = 7, limit: int = 8) 
             "summary": (content.get("summary") or "").strip(),
             "provider": (content.get("provider") or {}).get("displayName", ""),
             "published": published,
-            "thumbnail": thumbnail,
         })
 
     stories.sort(key=lambda s: s["published"], reverse=True)
@@ -491,10 +483,6 @@ if selected_sector:
     else:
         cards = ""
         for story in stories:
-            image = (
-                f'<img src="{html.escape(story["thumbnail"])}" alt="" loading="lazy" onerror="this.remove()">'
-                if story["thumbnail"] else ""
-            )
             if story["url"] in ai_summaries:
                 ai = ai_summaries[story["url"]]
                 summary = (
@@ -508,7 +496,7 @@ if selected_sector:
             else:
                 summary = ""
             cards += (
-                f'<div class="news-card">{image}<div>'
+                f'<div class="news-card"><div>'
                 f'<div class="news-title"><a href="{html.escape(story["url"])}" target="_blank" rel="noopener">'
                 f'{html.escape(story["title"])}</a></div>'
                 f'<div class="news-meta">{html.escape(story["provider"])} · {time_ago(story["published"])}</div>'

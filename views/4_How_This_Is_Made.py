@@ -79,15 +79,14 @@ sizes, and showed me the result. Nothing was pushed to GitHub until I said so.
 
 The AI is fast, but it's only as good as the questions you ask and the checking you do. The most
 useful moments were when I pushed back: on the look of the site, on what a chart should show, and on
-whether a number really said what I wrote. I also learned that data being free to look at doesn't mean I'm free to republish it, which is why
-credit spreads are linked rather than shown. Every figure on this site traces back to a public source.
+whether a number really said what I wrote. Every figure on this site traces back to a public source.
 
 ## Data and methods
 
 | What | Source | How it's used |
 |---|---|---|
 | Stock indexes, sector ETFs, oil, gold, the dollar, bond and bank ETFs | Yahoo Finance, via the `yfinance` library | Daily dividend-adjusted closes |
-| Treasury yields (2-year, 10-year) and the yield curve | FRED, Federal Reserve Bank of St. Louis | Daily |
+| Treasury yields (2-year, 10-year) and the yield curve | Federal Reserve Board (yields) and St. Louis Fed (curve), via FRED | Daily |
 | The Fed's target range for the fed funds rate (and the effective rate) | Federal Reserve, via FRED | Daily |
 | Fed meeting (FOMC) dates | Federal Reserve meeting calendar | Entered by hand |
 | Market odds of the next Fed move | CME FedWatch, as reported by Reuters | Entered by hand each week, with its date |
@@ -134,6 +133,13 @@ credit spreads are linked rather than shown. Every figure on this site traces ba
 - **The markets pages** (Home, Equities, Rates & Credit) refresh every 6 hours and after each close, so
   they move day to day. **The commentary** is weekly and always covers a Friday-to-Friday week, with charts
   drawn from the data as it stood that Friday.
+
+## Terms and privacy
+
+- **FRED.** This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of
+  St. Louis. By using this site, you agree to be bound by the [FRED® API Terms of Use](https://fred.stlouisfed.org/docs/api/terms_of_use.html).
+- **Privacy.** This site doesn't ask for or store personal information. It's hosted on Streamlit Community
+  Cloud, which may collect usage data under its [own privacy policy](https://streamlit.io/privacy-policy).
 
 ## Built with
 

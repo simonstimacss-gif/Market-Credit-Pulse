@@ -93,7 +93,8 @@ st.markdown(
       <div class="cols">
         <div><b>Market &amp; Credit Pulse</b><br>A weekly recap of stocks, rates and credit, written by a finance student.<br>
         By <b>Simon Stimac</b> &middot; <a href="https://www.linkedin.com/in/simon-stimac-7b885533a" target="_blank" rel="noopener">LinkedIn</a></div>
-        <div>Data: Yahoo Finance, the Federal Reserve Bank of St. Louis (FRED), the Federal Reserve and CME FedWatch (via Reuters).<br>This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.<br>
+        <div>Data: Yahoo Finance, the Federal Reserve Bank of St. Louis (FRED), the Federal Reserve and CME FedWatch (via Reuters).<br>This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.
+        By using this site, you agree to be bound by the <a href="https://fred.stlouisfed.org/docs/api/terms_of_use.html" target="_blank" rel="noopener">FRED® API Terms of Use</a>.<br>
         Not investment advice. &copy; {date.today().year} Market &amp; Credit Pulse.</div>
       </div>
     </div>

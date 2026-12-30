@@ -23,7 +23,6 @@ _CSS = f"""
 <style>
 .news-card {{ display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid {RULE}; align-items: flex-start; }}
 .news-card:last-child {{ border-bottom: none; }}
-.news-card img {{ width: 120px; height: 84px; object-fit: cover; flex-shrink: 0; }}
 .news-title {{ font-family: {SERIF}; font-size: 1.06rem; font-weight: 700; line-height: 1.3; font-variant-numeric: lining-nums; }}
 .news-title a {{ color: {INK}; text-decoration: none; }}
 .news-title a:hover {{ color: {NAVY}; text-decoration: underline; }}
@@ -37,7 +36,6 @@ _CSS = f"""
            border: 1px solid {NAVY}; padding: 0 4px; margin-right: 6px; vertical-align: 1px; }}
 .news-hint {{ font-size: 0.78rem; color: {MUTED}; margin: -6px 0 4px 0; }}
 @media (max-width: 640px) {{
-    .news-card img {{ width: 84px; height: 64px; }}
     .news-title {{ font-size: 0.92rem; }}
     .news-summary {{ font-size: 0.84rem; }}
     .news-summary.blurb {{ display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }}
@@ -91,12 +89,9 @@ def fetch_news(tickers: tuple[str, ...], slot: str, days: int = 7, limit: int = 
             continue  # same story under a different headline
         seen_blurbs.add(blurb[:120])
         seen_titles.add(title)
-        res = (c.get("thumbnail") or {}).get("resolutions") or []
-        small = [r for r in res if r.get("tag") == "170x128"]
         stories.append({
             "title": title, "url": url, "summary": blurb, "published": published,
             "provider": (c.get("provider") or {}).get("displayName", ""),
-            "thumbnail": (small or res)[0].get("url") if (small or res) else None,
         })
     stories.sort(key=lambda s: s["published"], reverse=True)
     # The fund feeds also carry general market stories, so keep the ones whose
@@ -141,8 +136,7 @@ def news_section(tickers: list[str], topic: str) -> None:
 
     cards = ""
     for s in stories:
-        image = (f'<img src="{html.escape(s["thumbnail"])}" alt="" loading="lazy" onerror="this.remove()">'
-                 if s["thumbnail"] else "")
+        # No article photos: they belong to the news agencies that took them.
         if s["url"] in summaries:
             ai = summaries[s["url"]]
             body = (f'<div class="news-summary"><span class="ai-tag">AI SUMMARY</span>{html.escape(ai["summary"])}</div>'
@@ -153,7 +147,7 @@ def news_section(tickers: list[str], topic: str) -> None:
         else:
             body = ""
         cards += (
-            f'<div class="news-card">{image}<div>'
+            f'<div class="news-card"><div>'
             f'<div class="news-title"><a href="{html.escape(s["url"])}" target="_blank" rel="noopener">'
             f'{html.escape(s["title"])}</a></div>'
             f'<div class="news-meta">{html.escape(s["provider"])} · {_time_ago(s["published"])}</div>'
