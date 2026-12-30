@@ -20,10 +20,12 @@ more than REFRESH_AFTER_HOURS old, so the site stays current every day.
 
 from __future__ import annotations
 
+import io
 import os
 import threading
 import time
 import tomllib
+import urllib.request
 from datetime import datetime, timedelta
 from datetime import time as clock_time
 from pathlib import Path
@@ -41,6 +43,7 @@ PROJECT_DIR = Path(__file__).resolve().parent
 DATA_DIR = PROJECT_DIR / "data"
 PRICES_CSV = DATA_DIR / "prices.csv"
 FRED_CSV = DATA_DIR / "fred.csv"
+CREDIT_CSV = DATA_DIR / "credit.csv"
 SECRETS_FILE = PROJECT_DIR / ".streamlit" / "secrets.toml"
 
 YEARS_OF_HISTORY = 5
@@ -184,6 +187,53 @@ def rates_asof(fred: pd.DataFrame) -> str:
     return f"Treasury yields as of {d:%B} {d.day}" if d is not None else "Treasury yield date unavailable"
 
 
+# The Fed Board's corporate bond spread (public domain, updated monthly) and the
+# New York Fed's Corporate Bond Market Distress Index, or CMDI (weekly values,
+# published monthly; reuse is allowed with credit under newyorkfed.org's terms).
+FED_SPREAD_URL = "https://www.federalreserve.gov/econres/notes/feds-notes/ebp_csv.csv"
+CMDI_URL = "https://www.newyorkfed.org/medialibrary/research/interactives/data/cmdi/cmdi_interactive_data.xlsx"
+
+
+def download_credit() -> pd.DataFrame:
+    """
+    FED_SPREAD (percentage points, monthly), CMDI_HY and CMDI_IG (0 to 1,
+    weekly) in one table. Raises if either file can't be read or looks wrong.
+    """
+    def fetch(url: str) -> io.BytesIO:
+        request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (market-credit-pulse)"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return io.BytesIO(response.read())
+
+    spread = pd.read_csv(fetch(FED_SPREAD_URL), index_col="date", parse_dates=True)["gz_spread"]
+    cmdi = pd.read_excel(fetch(CMDI_URL), index_col="eow_friday", parse_dates=True)
+    table = pd.DataFrame({
+        "FED_SPREAD": spread.dropna(), "CMDI_HY": cmdi["HY CMDI"].dropna(), "CMDI_IG": cmdi["IG CMDI"].dropna(),
+    }).sort_index()
+    if table.dropna(how="all").empty or not table["CMDI_HY"].dropna().between(0, 1).all():
+        raise ValueError("unexpected credit data")
+    table.index.name = "Date"
+    return table
+
+
+def load_credit() -> pd.DataFrame:
+    """The saved credit table, or an empty one if it hasn't downloaded yet."""
+    return pd.read_csv(CREDIT_CSV, index_col="Date", parse_dates=True) if CREDIT_CSV.exists() else pd.DataFrame()
+
+
+def junk_stress(credit: pd.DataFrame) -> dict | None:
+    """The latest junk bond stress reading, its rank since 2005 and its 4-week change."""
+    if "CMDI_HY" not in credit:
+        return None
+    s = credit["CMDI_HY"].dropna()
+    before = s[s.index <= s.index[-1] - pd.Timedelta(days=28)] if not s.empty else s
+    if before.empty:
+        return None
+    return {
+        "value": s.iloc[-1], "week": s.index[-1], "since": s.index[0].year,
+        "pct": (s <= s.iloc[-1]).mean() * 100, "change": round(s.iloc[-1] - before.iloc[-1], 4),
+    }
+
+
 def corporate_spread(fred: pd.DataFrame) -> pd.Series:
     """
     Extra yield on 10-year corporate bonds rated A or better over the 10-year
@@ -325,6 +375,11 @@ def download_all() -> tuple[pd.DataFrame, list[str], pd.DataFrame, list[str]]:
     if not fred.empty:
         fred.to_csv(FRED_CSV.with_suffix(".tmp"))
         os.replace(FRED_CSV.with_suffix(".tmp"), FRED_CSV)
+    try:
+        download_credit().to_csv(CREDIT_CSV.with_suffix(".tmp"))
+        os.replace(CREDIT_CSV.with_suffix(".tmp"), CREDIT_CSV)
+    except Exception as error:  # keep the last good copy; the page works without it
+        print(f"  ! credit data: failed ({error})")
     return prices, failed_prices, fred, failed_fred
 
 
@@ -365,7 +420,7 @@ def _missing_series() -> bool:
     _columns_checked = True
     price_cols = set(pd.read_csv(PRICES_CSV, nrows=0).columns)
     fred_cols = set(pd.read_csv(FRED_CSV, nrows=0).columns) if FRED_CSV.exists() else set()
-    return not set(TICKERS) <= price_cols or not set(FRED_SERIES) <= fred_cols
+    return not CREDIT_CSV.exists() or not set(TICKERS) <= price_cols or not set(FRED_SERIES) <= fred_cols
 
 
 def ensure_fresh_data() -> None:
@@ -395,14 +450,14 @@ def ensure_fresh_data() -> None:
         threading.Thread(target=_download_if_due, daemon=True).start()
 
 
-def data_version() -> tuple[float, float]:
+def data_version() -> tuple[float, ...]:
     """
     Make sure the data is there and recent, then return the files' save
     times. Pages pass this to their cached loader, so the cache refreshes the
     moment new data lands instead of holding the old copy for an hour.
     """
     ensure_fresh_data()
-    return tuple(f.stat().st_mtime if f.exists() else 0.0 for f in (PRICES_CSV, FRED_CSV))
+    return tuple(f.stat().st_mtime if f.exists() else 0.0 for f in (PRICES_CSV, FRED_CSV, CREDIT_CSV))
 
 
 def load_saved_data(refresh: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:

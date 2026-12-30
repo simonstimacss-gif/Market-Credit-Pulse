@@ -9,7 +9,8 @@ Built with Python and Streamlit.
 - **Equities**: major stock index performance (Yahoo Finance via `yfinance`)
 - **Rates & Credit**: Treasury yields and bank lending (FRED via `fredapi`), bond and bank ETFs, and links
   to credit spreads (ICE doesn't allow those numbers to be republished, so never add them to the site).  
-  The corporate spread shown is calculated from the U.S. Treasury's public-domain corporate bond curve
+  The corporate spread shown is calculated from the U.S. Treasury's public-domain corporate bond curve,
+  next to the Federal Reserve Board's broad spread and the New York Fed's bond market stress index
 - **Commentary**: my weekly write-up
 - **How This Is Made**: data sources and methods
 

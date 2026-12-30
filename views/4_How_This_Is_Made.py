@@ -91,6 +91,8 @@ whether a number really said what I wrote. Every figure on this site traces back
 | Fed meeting (FOMC) dates | Federal Reserve meeting calendar | Entered by hand |
 | Market odds of the next Fed move | CME FedWatch, as reported by Reuters | Entered by hand each week, with its date |
 | Corporate credit spread, bonds rated A or better | U.S. Treasury high-quality corporate bond curve and Federal Reserve 10-year Treasury yield, via FRED | Monthly averages; 10-year corporate spot rate minus 10-year Treasury yield |
+| Broad corporate credit spread | Federal Reserve Board ([FEDS Notes](https://www.federalreserve.gov/econres/notes/feds-notes/updating-the-recession-risk-and-the-excess-bond-premium-20161006.html)) | Monthly |
+| Junk bond and investment-grade stress | New York Fed, [Corporate Bond Market Distress Index](https://www.newyorkfed.org/research/policy/cmdi) | Weekly scores, published monthly; the percentile is my own calculation |
 | Corporate credit spreads: investment grade, high yield, and by rating | ICE BofA indexes, on FRED | Linked only. ICE owns these numbers and doesn't allow them to be republished without written approval |
 | Bank lending standards | Federal Reserve Senior Loan Officer Survey, via FRED | Quarterly |
 | Inflation (consumer prices), in the commentary | U.S. Bureau of Labor Statistics CPI, via FRED, and news reports of each release (CNBC) | Monthly; 12-month rates use CPI that is not seasonally adjusted |
@@ -113,10 +115,11 @@ whether a number really said what I wrote. Every figure on this site traces back
   headlines read positive or negative (judged by Claude alongside the key points). A total of 3 or more
   reads "Bullish", 1 or 2 "Leaning bullish", 0 "Neutral", and the same on the bearish side.
 - **The credit label** (Tightening, Leaning tighter, Steady or Easing, top right of Rates & Credit) is
-  set by simple rules from the latest data, not by AI. It counts two signals: whether more banks are
-  tightening than easing business loan standards in the Fed's survey, and whether regional bank stocks moved
-  more than 3% on the week. Both pointing tighter reads "Tightening", one more tighter than easier "Leaning
-  tighter", both easier "Easing", and anything else "Steady". Until late December 2026 it also used three
+  set by simple rules from the latest data, not by AI. It counts four signals: where the New York Fed's junk bond stress index ranks since 2005
+  (top or bottom quarter), its change over four weeks (0.05 or more), whether more banks are tightening than
+  easing business loan standards in the Fed's survey, and whether regional bank stocks moved more than 3% on
+  the week. Each counts +1 for tighter or −1 for easier. A total of 3 or more reads "Tightening", 1 or 2
+  "Leaning tighter", 0 or −1 "Steady", and −2 or lower "Easing". Until late December 2026 it used three
   signals from ICE's credit spreads, which were removed along with those numbers.
 - **High yield by rating** explains the BB, single-B and CCC & lower groups and links to each spread. The
   gap between CCC and BB is worth watching because stress usually shows up first in the weakest borrowers.
