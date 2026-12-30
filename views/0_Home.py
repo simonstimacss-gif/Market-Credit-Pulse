@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data import HY_LONG_RUN, calculate_changes, data_version, load_saved_data, rates_credit_asof, stock_date
+from data import SPREAD_LINKS, calculate_changes, data_version, load_saved_data, rates_asof, stock_date
 from style import CHART_CONFIG, CHART_LAYOUT, GREEN, MUTED, NAVY, RED, apply_style
 
 st.set_page_config(page_title="Market & Credit Pulse", layout="wide")
@@ -108,12 +108,10 @@ def long_date(day: pd.Timestamp) -> str:
 
 
 # Stocks: the S&P 500's last completed close (today's row only appears after
-# the 4pm ET close). Rates and credit: the latest FRED reading, which can be a
+# the 4pm ET close). Rates: the latest FRED reading, which can be a
 # day behind or ahead of stocks, so it gets its own date.
 week_end = stock_date(prices)
 week_label = long_date(week_end)
-rates_date = fred[["DGS2", "DGS10", "BAMLC0A0CM", "BAMLH0A0HYM2"]].dropna(how="all").index.max()
-rates_label = long_date(rates_date)
 
 # --------------------------------------------------------------------------
 # Numbers used in the write-up
@@ -127,22 +125,8 @@ worst = min(sector_moves, key=sector_moves.get) if sector_moves else None
 ten, ten_w = latest(fred_chg, "DGS10"), weekly(fred_chg, "DGS10")
 two_w = weekly(fred_chg, "DGS2")
 curve = latest(fred_chg, "T10Y2Y")
-hy, hy_w = latest(fred_chg, "BAMLH0A0HYM2"), weekly(fred_chg, "BAMLH0A0HYM2")
+hyg_w, lqd_w, kre_w = (weekly(price_chg, t) for t in ("HYG", "LQD", "KRE"))
 fed_hi, fed_lo = latest(fred_chg, "DFEDTARU"), latest(fred_chg, "DFEDTARL")
-ig, ig_w = latest(fred_chg, "BAMLC0A0CM"), weekly(fred_chg, "BAMLC0A0CM")
-
-hy_hist = fred["BAMLH0A0HYM2"].dropna()
-hy_hist = hy_hist[hy_hist.index >= hy_hist.index.max() - pd.DateOffset(years=5)]
-pctile = (hy_hist <= hy_hist.iloc[-1]).mean() * 100
-# The percentile only covers the ~3 years FRED shares, so it's paired with
-# the long-run average for the historical verdict.
-vs_3y = "tight" if pctile < 25 else ("normal" if pctile <= 75 else "wide")
-historically = "tight" if hy < HY_LONG_RUN["avg"] else "wide"
-joiner = "but still" if (vs_3y == "wide") != (historically == "wide") else "and"
-spread_context = (
-    f"{vs_3y} for the past three years (wider than {pctile:.0f}% of days) {joiner} {historically} by historical "
-    f"standards (long-run average {HY_LONG_RUN['avg']:.2f}%)"
-)
 
 # --------------------------------------------------------------------------
 # Masthead line
@@ -152,7 +136,7 @@ st.markdown(
     f'<div class="mast"><span>Past week through {week_label}</span>'
     "<span>Weekly recap of stocks, rates and credit</span></div>"
     f'<div class="asof" style="margin:-10px 0 16px 0">Stocks as of the {week_end:%B} {week_end.day} close. '
-    f"{rates_credit_asof(fred)[0].upper()}{rates_credit_asof(fred)[1:]}.</div>",
+    f"{rates_asof(fred)}.</div>",
     unsafe_allow_html=True,
 )
 
@@ -161,11 +145,25 @@ st.markdown(
 # --------------------------------------------------------------------------
 
 stock_verb = "rise" if sp_w >= 0 else "fall"
-spread_verb = "widen" if hy_w > 0 else "tighten"
-headline = f"Stocks {stock_verb} {abs(sp_w):.1f}% as high-yield spreads {spread_verb} to {hy:.2f}%"
-dek = (
-    f"The 10-year Treasury yield {pct_word(ten_w)} to {ten:.2f}%. High-yield spreads are {spread_context}."
-)
+headline = f"Stocks {stock_verb} {abs(sp_w):.1f}% as the 10-year yield {'rises' if ten_w >= 0 else 'falls'} to {ten:.2f}%"
+if abs(ten_w) < 0.005:
+    headline = f"Stocks {stock_verb} {abs(sp_w):.1f}% as the 10-year yield holds at {ten:.2f}%"
+
+
+def fund_move(name: str, move: float | None) -> str | None:
+    return None if move is None or pd.isna(move) else f"{name} {pct_word(move)} {abs(move):.1f}%"
+
+
+def sentence(bits: list) -> str:
+    bits = [b for b in bits if b]
+    if not bits:
+        return ""
+    text = " and ".join(bits)
+    return f"{text[0].upper()}{text[1:]} on the week."
+
+
+bond_funds = sentence([fund_move("high-yield bonds (HYG)", hyg_w), fund_move("investment-grade bonds (LQD)", lqd_w)])
+dek = bond_funds or f"The 2-year Treasury yield moved {two_w:+.2f} pp on the week."
 
 stocks_p = f"<b>Stocks.</b> The S&amp;P 500 {pct_word(sp_w)} {abs(sp_w):.1f}% on the week."
 if best and worst:
@@ -185,8 +183,10 @@ rates_p = (
     )
 )
 credit_p = (
-    f"<b>Credit.</b> Investment-grade spreads moved {ig_w:+.2f} pp to {ig:.2f}% and high-yield "
-    f"{hy_w:+.2f} pp to {hy:.2f}%. When spreads widen, lenders are asking for more pay to take on default risk."
+    f"<b>Credit.</b> {bond_funds} {sentence([fund_move('regional bank stocks (KRE)', kre_w)])} "
+    "A credit spread is the extra yield companies pay over Treasuries to borrow; see the latest for "
+    f'<a href="{SPREAD_LINKS["IG"]}" target="_blank" rel="noopener">investment grade</a> and '
+    f'<a href="{SPREAD_LINKS["HY"]}" target="_blank" rel="noopener">high yield</a> on FRED.'
 )
 
 ROWS = [
@@ -201,9 +201,9 @@ ROWS = [
     ("2-yr Treasury", ("f", "DGS2", "{:.2f}%", "pp")),
     ("10-yr Treasury", ("f", "DGS10", "{:.2f}%", "pp")),
     ("Credit spreads", None),
-    ("Investment grade", ("f", "BAMLC0A0CM", "{:.2f}%", "pp_inverse")),
-    ("High yield", ("f", "BAMLH0A0HYM2", "{:.2f}%", "pp_inverse")),
-    ("CCC & lower", ("f", "BAMLH0A3HYC", "{:.2f}%", "pp_inverse")),
+    ("Investment grade", ("link", "IG")),
+    ("High yield", ("link", "HY")),
+    ("CCC & lower", ("link", "CCC")),
     ("Commodities", None),
     ("WTI crude", ("p", "CL=F", "${:,.2f}", "pct")),
     ("Gold", ("p", "GC=F", "${:,.0f}", "pct")),
@@ -218,6 +218,13 @@ for label, spec in ROWS:
         # The Fed sets a range and only moves it at meetings: show the range, no weekly change.
         if fed_hi is not None and fed_lo is not None:
             rows_html.append(f'<tr><td>{label}</td><td>{fed_lo:.2f}–{fed_hi:.2f}%</td><td class="flat"></td></tr>')
+        continue
+    if spec[0] == "link":
+        # Spreads belong to ICE and can't be republished, so link to them instead.
+        rows_html.append(
+            f'<tr><td>{label}</td><td colspan="2" style="text-align:right">'
+            f'<a href="{SPREAD_LINKS[spec[1]]}" target="_blank" rel="noopener">See on FRED</a></td></tr>'
+        )
         continue
     which, key, fmt, kind = spec
     table = price_chg if which == "p" else fred_chg
@@ -247,13 +254,12 @@ with lead:
             unsafe_allow_html=True,
         )
 
-        # Chart of the week: stocks vs. credit over the last year. The spread
-        # axis is flipped so that when credit gets riskier (spreads widen) the
-        # red line falls, the same direction as falling stock prices.
+        # Chart of the week: stocks vs. high-yield bonds (the HYG fund) over the
+        # last year. Each has its own axis, so the shapes can be compared.
         start = week_end - pd.DateOffset(years=1)
         spx = prices["^GSPC"].dropna()
         spx = spx[spx.index >= start]
-        hy_line = fred["BAMLH0A0HYM2"].dropna()
+        hy_line = prices["HYG"].dropna() if "HYG" in prices else pd.Series(dtype=float, index=pd.DatetimeIndex([]))
         hy_line = hy_line[hy_line.index >= start]
 
         fig = go.Figure()
@@ -262,9 +268,9 @@ with lead:
             hovertemplate="%{x|%b %d, %Y}<br>S&P 500: %{y:,.0f}<extra></extra>",
         ))
         fig.add_trace(go.Scatter(
-            x=hy_line.index, y=hy_line, name="High-yield spread, % (right, inverted)", yaxis="y2",
+            x=hy_line.index, y=hy_line, name="High-yield bond ETF, HYG (right)", yaxis="y2",
             line=dict(color=RED, width=1.6),
-            hovertemplate="%{x|%b %d, %Y}<br>HY spread: %{y:.2f}%<extra></extra>",
+            hovertemplate="%{x|%b %d, %Y}<br>HYG: $%{y:.2f}<extra></extra>",
         ))
         fig.update_layout(
             **{**CHART_LAYOUT, "margin": dict(l=0, r=0, t=30, b=0)},
@@ -274,8 +280,8 @@ with lead:
             legend=dict(orientation="h", x=0, y=1.12, font=dict(size=11), bgcolor="rgba(0,0,0,0)"),
             xaxis=dict(showgrid=False, fixedrange=True, linecolor=INK, ticks="outside", tickformat="%b '%y"),
             yaxis=dict(gridcolor=RULE, fixedrange=True, tickformat=",.0f", zeroline=False),
-            yaxis2=dict(overlaying="y", side="right", autorange="reversed", showgrid=False, fixedrange=True,
-                        tickformat=".1f", ticksuffix="%", nticks=5, zeroline=False, tickfont=dict(color=RED)),
+            yaxis2=dict(overlaying="y", side="right", showgrid=False, fixedrange=True,
+                        tickformat=".0f", tickprefix="$", nticks=5, zeroline=False, tickfont=dict(color=RED)),
         )
         st.markdown(
             '<div class="rule-head" style="margin-top:22px">Chart of the week '
@@ -284,19 +290,19 @@ with lead:
         )
         st.plotly_chart(fig, config=CHART_CONFIG, width="stretch")
         st.markdown(
-            '<div class="asof">The spread axis is flipped, so both lines fall when investors get more worried. '
-            "When the red line drops faster than stocks, the bond market is pricing in more risk than the "
-            "stock market. Sources: Yahoo Finance, ICE BofA via FRED.</div>",
+            '<div class="asof">HYG is a fund that holds junk bonds. Both lines tend to fall when investors get more '
+            "worried, though HYG also moves with Treasury yields. The two axes use different scales. Prices are "
+            "adjusted for dividends. Source: Yahoo Finance.</div>",
             unsafe_allow_html=True,
         )
 with side:
     st.markdown(
         '<div class="rule-head">Markets &nbsp;<span style="font-weight:400;color:#5b6573">1-week change</span></div>'
         f'<table class="mkt">{"".join(rows_html)}</table>'
-        f'<div class="asof">Yields and spreads change in percentage points. Sources: Yahoo Finance (stocks, '
-        "commodities); FRED (Treasury yields, Fed funds target range from the Federal Reserve, ICE BofA spreads). "
+        f'<div class="asof">Yields change in percentage points. Sources: Yahoo Finance (stocks, '
+        "commodities); FRED (Treasury yields, Fed funds target range from the Federal Reserve). Credit spreads are ICE BofA indexes, linked rather than shown. "
         f'Stocks as of the {week_end:%B} {week_end.day} close; '
-        f'{rates_credit_asof(fred)}.</div>',
+        f'{rates_asof(fred)}.</div>',
         unsafe_allow_html=True,
     )
 
@@ -355,8 +361,8 @@ rc_fig = mini_layout(rc_fig, height=210, showlegend=True, hovermode="x unified",
 rc_fig.update_xaxes(tickformat="%b", linecolor=INK)
 rc_fig.update_yaxes(ticksuffix="%", tickformat=".1f")
 rc_point = (
-    f"At {hy:.2f}%, the high-yield spread is {spread_context}. "
-    f"The 10-year yield sits {curve:+.2f} pp above the 2-year."
+    f"The 10-year Treasury yields {ten:.2f}%, {abs(curve):.2f} pp {'above' if curve >= 0 else 'below'} the 2-year. "
+    + bond_funds
 )
 
 # Commentary: the week across asset classes, in one picture.

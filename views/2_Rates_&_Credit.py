@@ -5,7 +5,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data import HY_LONG_RUN, calculate_changes, data_version, load_saved_data, rates_credit_asof, series_date, stock_date
+from data import SPREAD_LINKS, calculate_changes, data_version, load_saved_data, rates_asof, series_date, stock_date
 from style import (
     AMBER, CHART_CONFIG, CHART_LAYOUT, GREEN, GRID, INK, MUTED, NAVY, RED, RULE, SERIF,
     apply_style, explain, key_points_box, page_header, pct_cell, section,
@@ -34,7 +34,7 @@ if fred.empty:
     st.stop()
 
 fred_changes = calculate_changes(fred, "points")
-latest_date = fred[["DGS2", "DGS10", "BAMLC0A0CM", "BAMLH0A0HYM2"]].dropna(how="all").index.max()
+latest_date = fred[["DGS2", "DGS10"]].dropna(how="all").index.max()
 
 
 def series(name: str) -> pd.Series:
@@ -48,12 +48,11 @@ def series(name: str) -> pd.Series:
 # Full-width header like the other pages; the credit conditions summary sits
 # right under it as a full-width panel, the way market pages lead with a
 # summary before the data.
-_asof = rates_credit_asof(fred)
 page_header(
     "Rates & Credit",
     f"Past week through {latest_date:%B} {latest_date.day}, {latest_date.year}",
-    "Rates, spreads and credit conditions",
-    f"{_asof[0].upper()}{_asof[1:]}.",
+    "Rates and credit conditions",
+    f"{rates_asof(fred)}.",
 )
 
 # --------------------------------------------------------------------------
@@ -63,41 +62,28 @@ page_header(
 # --------------------------------------------------------------------------
 
 def _change(s: pd.Series, days: int):
-    """Latest value minus the last value on or before `days` earlier."""
+    """Percent change since the last value on or before `days` earlier."""
     s = s.dropna()
     if s.empty:
         return None
     before = s[s.index <= s.index[-1] - pd.Timedelta(days=days)]
-    return None if before.empty else s.iloc[-1] - before.iloc[-1]
+    return None if before.empty else (s.iloc[-1] / before.iloc[-1] - 1) * 100
 
 
 def credit_conditions() -> tuple[str, str, list[str]] | None:
-    hy = series("BAMLH0A0HYM2")
-    if hy.empty:
-        return None
-    hy_now, hy_w = hy.iloc[-1], _change(hy, 7)
-    window = hy[hy.index >= hy.index[-1] - pd.DateOffset(years=5)]
-    pct = (window <= hy_now).mean() * 100
-    years = (window.index[-1] - window.index[0]).days / 365.25
-
-    ig = series("BAMLC0A0CM")
-    gap = (series("BAMLH0A3HYC") - series("BAMLH0A1HYBB")).dropna()
-    gap_m = _change(gap, 30)
+    # Uses only data the site may show: the Fed's bank survey and ETF prices.
+    # Credit spreads belong to ICE, so they are linked, not used here.
     sloos = series("DRTSCILM")
-    kre_w = None
-    if not prices.empty and "KRE" in prices:
-        k = prices["KRE"].dropna()
-        before = k[k.index <= k.index[-1] - pd.Timedelta(days=7)]
-        kre_w = (k.iloc[-1] / before.iloc[-1] - 1) * 100 if not before.empty else None
+    fund_w = {t: _change(prices[t], 7) if t in prices else None for t in ("HYG", "LQD", "KRE")}
+    kre_w = fund_w["KRE"]
+    if sloos.empty and kre_w is None:
+        return None
 
     # Each signal counts toward tighter (+1) or easier (-1) conditions.
     score = 0
-    score += 1 if hy_w is not None and hy_w > 0.10 else (-1 if hy_w is not None and hy_w < -0.10 else 0)
-    score += 1 if pct > 75 else (-1 if pct < 25 else 0)
-    score += 1 if gap_m is not None and gap_m > 0.25 else (-1 if gap_m is not None and gap_m < -0.25 else 0)
     score += 1 if not sloos.empty and sloos.iloc[-1] > 0 else (-1 if not sloos.empty and sloos.iloc[-1] < 0 else 0)
     score += 1 if kre_w is not None and kre_w < -3 else (-1 if kre_w is not None and kre_w > 3 else 0)
-    if score >= 3:
+    if score >= 2:
         verdict, color = "Tightening", RED
     elif score >= 1:
         verdict, color = "Leaning tighter", AMBER
@@ -106,25 +92,14 @@ def credit_conditions() -> tuple[str, str, list[str]] | None:
     else:
         verdict, color = "Steady", NAVY
 
-    def moved(x, unit="pp"):
-        if x is None or abs(x) < 0.005:
-            return "unchanged"
-        return f"{'up' if x > 0 else 'down'} {abs(x):.2f} {unit}"
-
-    history_word = "below" if hy_now < HY_LONG_RUN["avg"] else "above"
-    lines = [
-        f"<b>High yield:</b> {hy_now:.2f}%, {moved(hy_w)} on the week. That is wider than {pct:.0f}% of days "
-        f"over the past {years:.0f} years, but {history_word} the {HY_LONG_RUN['avg']:.2f}% long-run average.",
-    ]
-    if not ig.empty:
-        lines.append(f"<b>Investment grade:</b> {ig.iloc[-1]:.2f}%, {moved(_change(ig, 7))} on the week.")
-    if not gap.empty:
-        lines.append(
-            f"<b>Weakest borrowers:</b> CCC bonds pay {gap.iloc[-1]:.2f} pp more than BB, "
-            f"{moved(gap_m)} over the past month"
-            + (", so stress is building at the bottom of the ladder." if gap_m is not None and gap_m > 0.25
-               else (", so the riskiest borrowers are getting relief." if gap_m is not None and gap_m < -0.25 else "."))
-        )
+    lines = []
+    for ticker, label, what in [
+        ("HYG", "High yield", "junk bond fund HYG"),
+        ("LQD", "Investment grade", "investment-grade bond fund LQD"),
+    ]:
+        move = fund_w[ticker]
+        if move is not None:
+            lines.append(f"<b>{label}:</b> The {what} is {'up' if move >= 0 else 'down'} {abs(move):.1f}% on the week.")
     bank_bits = []
     if kre_w is not None:
         bank_bits.append(f"regional bank stocks are {'down' if kre_w < 0 else 'up'} {abs(kre_w):.1f}% on the week")
@@ -137,8 +112,8 @@ def credit_conditions() -> tuple[str, str, list[str]] | None:
             f"banks left business loan standards about unchanged (Q{(q.month - 1) // 3 + 1} {q.year} survey)"
         )
     if bank_bits:
-        lines.append(f"<b>Banks:</b> {bank_bits[0][0].upper()}{bank_bits[0][1:]}" +
-                     (f", and {bank_bits[1]}." if len(bank_bits) > 1 else "."))
+        text = ", and ".join(bank_bits)
+        lines.append(f"<b>Banks:</b> {text[0].upper()}{text[1:]}.")
     return verdict, color, lines
 
 
@@ -151,7 +126,7 @@ key_points_slot = st.empty()
 # 1. Metric cards
 # --------------------------------------------------------------------------
 
-section("Rates and spreads, past week")
+section("Rates, past week")
 # Fed policy decision dates (the second day of each FOMC meeting), from the
 # Fed's calendar: federalreserve.gov/monetarypolicy/fomccalendars.htm
 # October 2027 is a strategy-only meeting with no decision, so it's left out.
@@ -185,9 +160,6 @@ CARDS = [
     ("DGS2", "2-Year Yield", "off"),
     ("DGS10", "10-Year Yield", "off"),
     ("T10Y2Y", "Yield Curve (10y−2y)", "off"),
-    # Wider credit spreads mean more perceived risk, so increases show in red.
-    ("BAMLC0A0CM", "IG Spread", "inverse"),
-    ("BAMLH0A0HYM2", "HY Spread", "inverse"),
 ]
 upper, lower = series("DFEDTARU"), series("DFEDTARL")
 has_range = not upper.empty and not lower.empty
@@ -276,9 +248,8 @@ if _conditions:
                 "Key points today", points,
                 "Written by AI (Claude) from this page's data and the day's rates and credit headlines, "
                 "checked so every number matches the data or the linked story. Updates as news and data come in. "
-                f"The label on the right is the site's own credit read, from five signals: the weekly move in "
-                "high-yield spreads, where they sit versus the past 3 years, the CCC-minus-BB gap over a month, "
-                "the bank lending survey, and regional bank stocks.",
+                "The label on the right is the site's own credit read, from two signals: the bank lending "
+                "survey and the weekly move in regional bank stocks.",
                 verdict, color,
             )
         else:
@@ -286,9 +257,8 @@ if _conditions:
                 "Credit conditions today",
                 [{"label": re.match(r"<b>(.*?):?</b>", l).group(1).rstrip(":"), "html": re.sub(r"^<b>.*?</b>\s*", "", l)}
                  for l in lines],
-                "Updates on its own as new data comes in. The label counts five signals: the weekly move in "
-                "high-yield spreads, where they sit versus the past 3 years, the CCC-minus-BB gap over a month, "
-                "the bank lending survey, and regional bank stocks.",
+                "Updates on its own as new data comes in. The label counts two signals: the bank "
+                "lending survey and the weekly move in regional bank stocks.",
                 verdict, color,
             )
 
@@ -305,35 +275,24 @@ st.markdown(
 news_section(["HYG", "JNK", "LQD", "BKLN", "TLT", "^TNX", "KRE"], "credit markets, interest rates and banks")
 
 # --------------------------------------------------------------------------
-# 2. Credit spreads, last 2 years
+# 2. Credit spreads: explained and linked. The ICE BofA indexes can't be
+#    republished without ICE's written approval, so no numbers are shown.
 # --------------------------------------------------------------------------
 
-section("Corporate credit spreads, last 2 years")
-ig, hy = series("BAMLC0A0CM"), series("BAMLH0A0HYM2")
-two_years_ago = latest_date - pd.DateOffset(years=2)
-ig, hy = ig[ig.index >= two_years_ago], hy[hy.index >= two_years_ago]
+def fred_link(key: str, text: str) -> str:
+    return f'<a href="{SPREAD_LINKS[key]}" target="_blank" rel="noopener">{text}</a>'
 
-spread_chart = go.Figure()
-spread_chart.add_trace(go.Scatter(
-    x=hy.index, y=hy.values, name="High-yield", mode="lines",
-    line=dict(color=RED, width=2), hovertemplate="High-yield: %{y:.2f}%<extra></extra>",
-))
-spread_chart.add_trace(go.Scatter(
-    x=ig.index, y=ig.values, name="Investment-grade", mode="lines",
-    line=dict(color=NAVY, width=2), hovertemplate="Investment-grade: %{y:.2f}%<extra></extra>",
-))
-spread_chart.update_layout(
-    **{**CHART_LAYOUT, "margin": dict(l=0, r=8, t=30, b=4)},  # room for the legend on top
-    height=320,
-    hovermode="x unified",
-    legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="left", x=0),
-    xaxis=dict(showgrid=False, tickformat="%b %Y", nticks=6, fixedrange=True),
-    yaxis=dict(gridcolor=GRID, ticksuffix="%", rangemode="tozero", fixedrange=True, automargin=True),
+
+section("Corporate credit spreads")
+st.markdown(
+    f'<p style="font-size:1rem;margin:2px 0 6px 0">See the latest numbers and charts on FRED: '
+    f'{fred_link("IG", "investment-grade spread")} and {fred_link("HY", "high-yield spread")}.</p>',
+    unsafe_allow_html=True,
 )
-st.plotly_chart(spread_chart, use_container_width=True, config=CHART_CONFIG)
 explain(
     "A spread is the extra yield companies pay over Treasuries to borrow. "
-    "When it widens, investors are demanding more pay for the risk of default."
+    "When it widens, investors are demanding more pay for the risk of default. "
+    "These indexes belong to ICE, which doesn't allow other sites to republish them, so they are linked here."
 )
 
 # --------------------------------------------------------------------------
@@ -377,132 +336,35 @@ explain(
 )
 
 # --------------------------------------------------------------------------
-# 4. Credit stress gauge
-# --------------------------------------------------------------------------
-
-section("Credit stress gauge")
-hy_all = series("BAMLH0A0HYM2")
-history = hy_all[hy_all.index >= latest_date - pd.DateOffset(years=5)]
-years_covered = (history.index.max() - history.index.min()).days / 365.25
-
-if history.empty:
-    st.info("High-yield spread data couldn't load just now.")
-else:
-    today = history.iloc[-1]
-    percentile = (history <= today).mean() * 100
-    # The gauge only compares against the ~3 years FRED shares, so it's
-    # labeled that way, and the long-run average gives the historical verdict.
-    if percentile < 25:
-        level, level_color = "Tight vs. past 3 years", GREEN
-    elif percentile <= 75:
-        level, level_color = "Normal vs. past 3 years", AMBER
-    else:
-        level, level_color = "Wide vs. past 3 years", RED
-
-    gauge = go.Figure(go.Indicator(
-        mode="gauge+number",
-        value=percentile,
-        number=dict(suffix="th pct", font=dict(size=34, color=level_color), valueformat=".0f"),
-        gauge=dict(
-            axis=dict(range=[0, 100], tickvals=[0, 25, 50, 75, 100], tickfont=dict(size=11)),
-            bar=dict(color="#2b2f36", thickness=0.25),
-            steps=[
-                dict(range=[0, 25], color="rgba(46, 125, 50, 0.25)"),
-                dict(range=[25, 75], color="rgba(183, 121, 31, 0.22)"),
-                dict(range=[75, 100], color="rgba(198, 40, 40, 0.25)"),
-            ],
-            borderwidth=0,
-        ),
-        title=dict(text=f"<b style='color:{level_color}'>{level}</b>", font=dict(size=18)),
-        domain=dict(x=[0, 1], y=[0, 1]),
-    ))
-    gauge.update_layout(**{**CHART_LAYOUT, "margin": dict(l=20, r=20, t=50, b=0)}, height=250)
-    st.plotly_chart(gauge, use_container_width=True, config=CHART_CONFIG)
-
-    avg = HY_LONG_RUN["avg"]
-    historically = "tight" if today < avg else "wide"
-    st.markdown(
-        f'<p style="font-size:1rem;margin:2px 0 6px 0"><b>Bottom line:</b> at {today:.2f}%, the high-yield spread '
-        f"is wide compared with the past {years_covered:.0f} years "
-        f"{'but still' if historically == 'tight' else 'and also'} <b>{historically} by historical "
-        f"standards</b>: the {HY_LONG_RUN['period']} average is {avg:.2f}% "
-        f'(<a href="{HY_LONG_RUN["url"]}" target="_blank">{HY_LONG_RUN["source"]}</a>).</p>'
-        if percentile > 75 else
-        f'<p style="font-size:1rem;margin:2px 0 6px 0"><b>Bottom line:</b> at {today:.2f}%, the high-yield spread '
-        f"is {historically} by historical standards: the {HY_LONG_RUN['period']} average is {avg:.2f}% "
-        f'(<a href="{HY_LONG_RUN["url"]}" target="_blank">{HY_LONG_RUN["source"]}</a>).</p>',
-        unsafe_allow_html=True,
-    )
-    explain(
-        f"The gauge ranks today's spread against every day of the last {years_covered:.0f} years, which is all "
-        "FRED shares of this series. Below 25th = tight, 25th–75th = normal, above 75th = wide for that window."
-    )
-
-# --------------------------------------------------------------------------
 # 4b. High yield by credit rating
 # --------------------------------------------------------------------------
 
 section("High yield by credit rating")
-# (series, card label, plain-English note on what the rating means)
+# (key in SPREAD_LINKS, label, plain-English note on what the rating means)
 RATINGS = [
-    ("BAMLH0A1HYBB", "BB (strongest junk)",
+    ("BB", "BB (strongest junk)",
      "One step below investment grade. Usually established companies with more debt than "
      "top-rated firms, but a solid ability to pay. Defaults are uncommon."),
-    ("BAMLH0A2HYB", "Single-B",
+    ("B", "Single-B",
      "Can pay today, but more exposed to a slowdown or a bad year. Defaults are more common "
      "than for BB, especially in recessions."),
-    ("BAMLH0A3HYC", "CCC & lower (weakest)",
+    ("CCC", "CCC & lower (weakest)",
      "Companies at real risk of missing payments, some already struggling. Investors demand "
      "much higher pay, and this group usually feels credit stress first."),
 ]
-available = [r for r in RATINGS if r[0] in fred_changes.index]
-if not available:
-    st.info("Spreads by rating couldn't load just now.")
-else:
-    for column, (code, label, meaning) in zip(st.columns(len(available)), available):
-        row = fred_changes.loc[code]
-        weekly = row["Weekly (pp)"]
-        column.metric(
-            label=label,
-            value=f"{row['Latest']:.2f}%",
-            delta=None if pd.isna(weekly) else f"{weekly:+.2f} pp w/w",
-            delta_color="inverse",
-        )
-        column.markdown(
-            f'<p class="rating-note" style="font-size:0.85rem;color:#5b6573;line-height:1.4;margin:6px 2px 1rem 2px">{meaning}</p>',
-            unsafe_allow_html=True,
-        )
-    st.markdown('<div style="height:10px"></div>', unsafe_allow_html=True)
-    explain(
-        "Ratings come from agencies like S&P and Moody's. BB and below is called high yield or junk. "
-        "The lower the rating, the higher the chance of default, so the bigger the spread investors demand."
+for column, (code, label, meaning) in zip(st.columns(len(RATINGS)), RATINGS):
+    column.markdown(
+        f'<p style="margin:0 2px"><b>{label}</b></p>'
+        f'<p class="rating-note" style="font-size:0.85rem;color:#5b6573;line-height:1.4;margin:6px 2px 6px 2px">{meaning}</p>'
+        f'<p style="font-size:0.85rem;margin:0 2px 1rem 2px">{fred_link(code, "See the spread on FRED")}</p>',
+        unsafe_allow_html=True,
     )
-    bb, ccc = series("BAMLH0A1HYBB"), series("BAMLH0A3HYC")
-    if not bb.empty and not ccc.empty:
-        gap = (ccc - bb).dropna()
-        gap = gap[gap.index >= latest_date - pd.DateOffset(years=2)]
-        gap_chart = go.Figure(go.Scatter(
-            x=gap.index, y=gap.values, mode="lines", line=dict(color=RED, width=2),
-            hovertemplate="%{x|%b %d, %Y}<br>CCC minus BB: %{y:.2f} pp<extra></extra>",
-        ))
-        gap_chart.update_layout(
-            **{**CHART_LAYOUT, "margin": dict(l=0, r=8, t=10, b=4)},
-            height=260,
-            xaxis=dict(showgrid=False, tickformat="%b %Y", nticks=6, fixedrange=True),
-            yaxis=dict(gridcolor=GRID, ticksuffix=" pp", fixedrange=True, automargin=True),
-        )
-        st.markdown('<p style="font-size:0.9rem;margin:8px 0 0 0"><b>CCC minus BB spread, last 2 years</b></p>',
-                    unsafe_allow_html=True)
-        st.plotly_chart(gap_chart, use_container_width=True, config=CHART_CONFIG)
-        gap_w = None
-        week_ago = gap[gap.index <= gap.index.max() - pd.Timedelta(days=7)]
-        if not week_ago.empty:
-            gap_w = gap.iloc[-1] - week_ago.iloc[-1]
-        explain(
-            "Credit stress usually shows up first in the weakest borrowers. When the CCC spread widens faster "
-            "than BB, investors are pulling back from the riskiest companies, an early warning sign."
-            + (f" This week the gap moved {gap_w:+.2f} pp to {gap.iloc[-1]:.2f} pp." if gap_w is not None else "")
-        )
+explain(
+    "Ratings come from agencies like S&P and Moody's. BB and below is called high yield or junk. "
+    "The lower the rating, the higher the chance of default, so the bigger the spread investors demand. "
+    "Credit stress usually shows up first in the weakest borrowers, so a CCC spread widening faster than BB "
+    "is an early warning sign."
+)
 
 # --------------------------------------------------------------------------
 # 5. Bond and bank ETFs
@@ -519,12 +381,12 @@ if prices.empty:
     st.info("Price data couldn't load just now. Please refresh this page in a minute.")
 else:
     etf_date = stock_date(prices)
-    fred_last = series_date(fred, ["DGS2", "DGS10", "BAMLC0A0CM", "BAMLH0A0HYM2"])
+    fred_last = series_date(fred, ["DGS2", "DGS10"])
     ahead = fred_last is not None and etf_date > fred_last
     st.markdown(
         f'<p style="font-size:0.85rem;color:#5b6573;margin:-4px 0 6px 0">ETF prices through the '
         f"{etf_date:%B} {etf_date.day} close"
-        + (" (stock prices are a day or more ahead of the latest FRED rates and spreads above)" if ahead else "")
+        + (" (stock prices are a day or more ahead of the latest FRED rates above)" if ahead else "")
         + ".</p>",
         unsafe_allow_html=True,
     )
@@ -592,11 +454,10 @@ else:
     )
 
 st.markdown(
-    f'<p class="source-note">Source: Federal Reserve Bank of St. Louis (FRED); ICE BofA option-adjusted '
-    f"spreads; Federal Reserve (fed funds target range, Senior Loan Officer Survey) via FRED; Federal Reserve FOMC "
-    f"meeting calendar; CME FedWatch odds as reported by Reuters; long-run high-yield spread average from Macrotrends; ICE BofA BB, B and CCC spreads via FRED; ETF prices from Yahoo Finance. Data as of "
-    f"{series_date(fred, ['DGS2', 'DGS10']):%Y-%m-%d} for Treasury yields, "
-    f"{series_date(fred, ['BAMLC0A0CM', 'BAMLH0A0HYM2']):%Y-%m-%d} for credit spreads"
+    f'<p class="source-note">Source: Federal Reserve Bank of St. Louis (FRED); '
+    f"Federal Reserve (fed funds target range, Senior Loan Officer Survey) via FRED; Federal Reserve FOMC "
+    f"meeting calendar; CME FedWatch odds as reported by Reuters; credit spreads are ICE BofA indexes, linked on FRED and not shown here; ETF prices from Yahoo Finance. Data as of "
+    f"{series_date(fred, ['DGS2', 'DGS10']):%Y-%m-%d} for Treasury yields"
     + (f", {stock_date(prices):%Y-%m-%d} close for ETF prices" if not prices.empty else "")
     + ". Weekly change is in percentage points (pp). Not investment advice.</p>",
     unsafe_allow_html=True,

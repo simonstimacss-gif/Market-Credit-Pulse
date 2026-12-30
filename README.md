@@ -7,7 +7,8 @@ Built with Python and Streamlit.
 
 - **Home**: overview and this week's headline numbers
 - **Equities**: major stock index performance (Yahoo Finance via `yfinance`)
-- **Rates & Credit**: Treasury yields and credit spreads (FRED via `fredapi`)
+- **Rates & Credit**: Treasury yields and bank lending (FRED via `fredapi`), bond and bank ETFs, and links
+  to credit spreads (ICE doesn't allow those numbers to be republished, so never add them to the site)
 - **Commentary**: my weekly write-up
 - **How This Is Made**: data sources and methods
 

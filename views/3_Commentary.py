@@ -186,17 +186,20 @@ def chart_rates(end):
 
 
 def chart_credit(end):
-    hy, ig = last_year(fred, "BAMLH0A0HYM2", end), last_year(fred, "BAMLC0A0CM", end)
     fig = base_fig(showlegend=True, hovermode="x unified",
                    legend=dict(orientation="h", x=0, y=1.12, font=dict(size=10), bgcolor="rgba(0,0,0,0)"))
     fig.update_layout(margin=dict(l=0, r=0, t=26, b=0))
-    fig.add_trace(go.Scatter(x=hy.index, y=hy, name="High yield", line=dict(color=RED, width=1.6),
-                             hovertemplate="HY: %{y:.2f}%<extra></extra>"))
-    fig.add_trace(go.Scatter(x=ig.index, y=ig, name="Investment grade", line=dict(color=NAVY, width=1.6),
-                             hovertemplate="IG: %{y:.2f}%<extra></extra>"))
+    for ticker, name, color in [("HYG", "High yield (HYG)", RED), ("LQD", "Investment grade (LQD)", NAVY)]:
+        s = last_year(prices, ticker, end)
+        if s.empty:
+            continue
+        s = (s / s.iloc[0] - 1) * 100
+        fig.add_trace(go.Scatter(x=s.index, y=s, name=name, line=dict(color=color, width=1.6),
+                                 hovertemplate=ticker + ": %{y:+.1f}%<extra></extra>"))
     fig.update_xaxes(tickformat="%b '%y", linecolor=INK)
-    fig.update_yaxes(ticksuffix="%", tickformat=".1f")
-    return "Corporate credit spreads, past year", fig, "ICE BofA option-adjusted spreads. Source: FRED."
+    fig.update_yaxes(ticksuffix="%", tickformat=".0f")
+    return ("Corporate bond funds, past year", fig,
+            "Total return of the HYG and LQD bond ETFs since the start of the chart. Source: Yahoo Finance.")
 
 
 def chart_investors(end):

@@ -3,7 +3,7 @@
 
 How it works:
   1. The page passes in the day's facts, written from the data (index moves,
-     yields, spreads, and so on).
+     yields, bond funds, and so on).
   2. We pull the last two days of market headlines from Yahoo Finance.
   3. Claude (Haiku, the low-cost model) turns facts + headlines into four short
      key points in ONE request, at most a few times a day per page.
@@ -122,6 +122,11 @@ def recent_headlines(page: str, days: int = 2, limit: int = 10) -> list[dict]:
 # Cache
 # --------------------------------------------------------------------------
 
+def _cache_key(page: str, today: str, data_date: str) -> str:
+    # "v2": points written before credit spread numbers were removed are never reused.
+    return f"{page}|{today}|{data_date}|v2"
+
+
 def _load() -> dict:
     try:
         return json.loads(CACHE_FILE.read_text(encoding="utf-8"))
@@ -164,7 +169,7 @@ def key_points(page: str, facts: list[str], data_date: str) -> list[dict] | None
     fall back to the rule-based summary.
     """
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    key = f"{page}|{today}|{data_date}"
+    key = _cache_key(page, today, data_date)
     cache = _load()
     if key in cache and isinstance(cache[key], dict):
         return cache[key]["points"]
@@ -180,7 +185,7 @@ def key_points(page: str, facts: list[str], data_date: str) -> list[dict] | None
     ) or "(no headlines available)"
     focus = {
         "equities": "This box is on the Equities page: focus on stocks, sectors and what moved them.",
-        "credit": "This box is on the Rates & Credit page: focus on the Fed, Treasury yields, credit spreads "
+        "credit": "This box is on the Rates & Credit page: focus on the Fed, Treasury yields, corporate bonds "
                   "and banks. Mention stocks only if a headline ties them to rates or credit.",
     }[page]
     prompt = f"{focus}\n\nFACTS\n{facts_text}\n\nHEADLINES\n{news_text}"
@@ -234,5 +239,5 @@ def key_points(page: str, facts: list[str], data_date: str) -> list[dict] | None
 def news_tone(page: str, data_date: str) -> str | None:
     """The headline tone saved with today's key points, or None if there are none."""
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    entry = _load().get(f"{page}|{today}|{data_date}")
+    entry = _load().get(_cache_key(page, today, data_date))
     return entry.get("tone") if isinstance(entry, dict) else None

@@ -79,7 +79,8 @@ sizes, and showed me the result. Nothing was pushed to GitHub until I said so.
 
 The AI is fast, but it's only as good as the questions you ask and the checking you do. The most
 useful moments were when I pushed back: on the look of the site, on what a chart should show, and on
-whether a number really said what I wrote. Every figure on this site traces back to a public source.
+whether a number really said what I wrote. I also learned that data being free to look at doesn't mean I'm free to republish it, which is why
+credit spreads are linked rather than shown. Every figure on this site traces back to a public source.
 
 ## Data and methods
 
@@ -90,8 +91,7 @@ whether a number really said what I wrote. Every figure on this site traces back
 | The Fed's target range for the fed funds rate (and the effective rate) | Federal Reserve, via FRED | Daily |
 | Fed meeting (FOMC) dates | Federal Reserve meeting calendar | Entered by hand |
 | Market odds of the next Fed move | CME FedWatch, as reported by Reuters | Entered by hand each week, with its date |
-| Long-run average high-yield spread (1996–2026) | Macrotrends, for the ICE BofA index | Entered by hand; checked each quarter |
-| Investment-grade and high-yield credit spreads, and high yield by rating (BB, B, CCC & lower) | ICE BofA option-adjusted spreads, via FRED | Daily |
+| Corporate credit spreads: investment grade, high yield, and by rating | ICE BofA indexes, on FRED | Linked only. ICE owns these numbers and doesn't allow them to be republished without written approval |
 | Bank lending standards | Federal Reserve Senior Loan Officer Survey, via FRED | Quarterly |
 | Inflation (consumer prices), in the commentary | U.S. Bureau of Labor Statistics CPI, via FRED, and news reports of each release (CNBC) | Monthly; 12-month rates use CPI that is not seasonally adjusted |
 | News and outside research in the commentary | Yahoo Finance, CNBC, Reuters, Moody's and the Federal Reserve | Linked in the text wherever it's used |
@@ -99,10 +99,7 @@ whether a number really said what I wrote. Every figure on this site traces back
 
 - **Price changes** are end price ÷ start price − 1. Weekly compares with the last close at least 7 days
   earlier, monthly with one month earlier, and YTD with December 31.
-- **Yields and spreads** change in percentage points (pp), so 4.50% to 4.75% is +0.25 pp.
-- **The credit stress gauge** ranks today's high-yield spread against the past three years, the
-  only history FRED publishes, so it's labeled "wide vs. past 3 years" rather than as a verdict.
-  The long-run average (1996–2026, from Macrotrends) gives the historical comparison next to it.
+- **Yields** change in percentage points (pp), so 4.50% to 4.75% is +0.25 pp.
 - **Key points today** (top of Equities and Rates & Credit) are written by Claude Haiku from the page's
   own numbers plus the last two days of market headlines from Yahoo Finance. Before a point is shown,
   the site checks that every number in it appears in the data or in the linked story, and drops any
@@ -116,12 +113,13 @@ whether a number really said what I wrote. Every figure on this site traces back
   headlines read positive or negative (judged by Claude alongside the key points). A total of 3 or more
   reads "Bullish", 1 or 2 "Leaning bullish", 0 "Neutral", and the same on the bearish side.
 - **The credit label** (Tightening, Leaning tighter, Steady or Easing, top right of Rates & Credit) is
-  set by simple rules from the latest data, not by AI. It counts five signals: the weekly move in high-yield
-  spreads, where they sit versus the past 3 years, the CCC-minus-BB gap over a month, the bank lending
-  survey, and regional bank stocks. Three or more pointing tighter reads "Tightening", one or two
-  "Leaning tighter", and mostly easier signals "Easing".
-- **High yield by rating** splits junk bonds into BB, single-B and CCC & lower. The CCC-minus-BB
-  gap is watched because stress usually shows up first in the weakest borrowers.
+  set by simple rules from the latest data, not by AI. It counts two signals: whether more banks are
+  tightening than easing business loan standards in the Fed's survey, and whether regional bank stocks moved
+  more than 3% on the week. Both pointing tighter reads "Tightening", one more tighter than easier "Leaning
+  tighter", both easier "Easing", and anything else "Steady". Until late December 2026 it also used three
+  signals from ICE's credit spreads, which were removed along with those numbers.
+- **High yield by rating** explains the BB, single-B and CCC & lower groups and links to each spread. The
+  gap between CCC and BB is worth watching because stress usually shows up first in the weakest borrowers.
 - **Latest rates and credit news** (Rates & Credit) pulls the newest stories from the Yahoo Finance
   feeds for high-yield, investment-grade, loan and Treasury bond funds and regional banks, keeps the
   ones whose headline is about bonds, rates, credit or banks, and refreshes every few hours. Each story
@@ -130,9 +128,9 @@ whether a number really said what I wrote. Every figure on this site traces back
   text, for college students, only once, and AI use is capped at 10 cents a day. If the cap is hit,
   the site shows Yahoo's own blurbs instead.
 - **Dates.** Stocks are dated by the S&P 500's last completed close. Before the 4pm ET close, the site
-  shows the previous day's close, never a half-finished day. Treasury yields and credit spreads each
-  carry their own date, from that series' last reading, because FRED data often runs a day or more
-  behind stocks and the two don't always update on the same day.
+  shows the previous day's close, never a half-finished day. Treasury yields
+  carry their own date, from their last reading, because FRED data often runs a day or more
+  behind stocks and doesn't always update on the same day.
 - **The markets pages** (Home, Equities, Rates & Credit) refresh every 6 hours and after each close, so
   they move day to day. **The commentary** is weekly and always covers a Friday-to-Friday week, with charts
   drawn from the data as it stood that Friday.

@@ -46,16 +46,16 @@ SECRETS_FILE = PROJECT_DIR / ".streamlit" / "secrets.toml"
 YEARS_OF_HISTORY = 5
 REFRESH_AFTER_HOURS = 6  # re-download when the saved data is older than this
 
-# Long-run average of the high-yield spread (BAMLH0A0HYM2). FRED only shares
-# about 3 years of this series and no free site allows the full history to be
-# downloaded automatically, so this is entered by hand from Macrotrends' page
-# for the same ICE BofA index. A ~30-year average barely moves: check it once a
-# quarter (first Monday of Jan/Apr/Jul/Oct), or monthly in a big selloff.
-HY_LONG_RUN = {
-    "avg": 5.15,
-    "period": "1996–2026",
-    "source": "Macrotrends",
-    "url": "https://www.macrotrends.net/3229/us-high-yield-bond-spread",
+# Corporate credit spreads (the ICE BofA indexes) belong to ICE Data Indices,
+# which doesn't allow them to be republished without its written approval, even
+# though FRED shows them. So the site never downloads or displays those numbers:
+# it links to them instead. Don't add BAML... series to FRED_SERIES.
+SPREAD_LINKS = {
+    "IG": "https://fred.stlouisfed.org/series/BAMLC0A0CM",
+    "HY": "https://fred.stlouisfed.org/series/BAMLH0A0HYM2",
+    "BB": "https://fred.stlouisfed.org/series/BAMLH0A1HYBB",
+    "B": "https://fred.stlouisfed.org/series/BAMLH0A2HYB",
+    "CCC": "https://fred.stlouisfed.org/series/BAMLH0A3HYC",
 }
 
 # U.S. stocks close at 4pm New York time. Before then, today's prices are
@@ -98,12 +98,7 @@ FRED_SERIES = {
     "DGS2": "2-year Treasury yield",
     "DGS10": "10-year Treasury yield",
     "T10Y2Y": "10-year minus 2-year Treasury spread",
-    "BAMLC0A0CM": "Investment-grade corporate spread (OAS)",
-    "BAMLH0A0HYM2": "High-yield corporate spread (OAS)",
     "DRTSCILM": "Banks tightening C&I loan standards, net % (quarterly)",
-    "BAMLH0A1HYBB": "BB-rated high-yield spread (OAS)",
-    "BAMLH0A2HYB": "Single-B high-yield spread (OAS)",
-    "BAMLH0A3HYC": "CCC and lower high-yield spread (OAS)",
     "DFF": "Federal funds rate (effective)",
     "DFEDTARU": "Fed funds target range, upper limit",
     "DFEDTARL": "Fed funds target range, lower limit",
@@ -174,21 +169,16 @@ def completed_days_only(prices: pd.DataFrame) -> pd.DataFrame:
 
 def series_date(fred: pd.DataFrame, columns: list[str]):
     """The latest date any of these FRED series has a value for (each series
-    keeps its own last observation, so yields and spreads can differ)."""
+    keeps its own last observation, so their dates can differ)."""
     cols = [c for c in columns if c in fred.columns]
     dates = [fred[c].dropna().index.max() for c in cols if not fred[c].dropna().empty]
     return max(dates) if dates else None
 
 
-def rates_credit_asof(fred: pd.DataFrame) -> str:
-    """'Treasury yields as of Dec 11; credit spreads as of Dec 14', or one date if they match."""
-    yields = series_date(fred, ["DGS2", "DGS10"])
-    spreads = series_date(fred, ["BAMLC0A0CM", "BAMLH0A0HYM2"])
-    label = lambda d: f"{d:%B} {d.day}"
-    if yields is None or spreads is None or yields == spreads:
-        d = yields or spreads
-        return f"rates and credit as of {label(d)}" if d is not None else "rates and credit dates unavailable"
-    return f"Treasury yields as of {label(yields)}; credit spreads as of {label(spreads)}"
+def rates_asof(fred: pd.DataFrame) -> str:
+    """'Treasury yields as of December 11'."""
+    d = series_date(fred, ["DGS2", "DGS10"])
+    return f"Treasury yields as of {d:%B} {d.day}" if d is not None else "Treasury yield date unavailable"
 
 
 def stock_date(prices: pd.DataFrame) -> pd.Timestamp:
@@ -254,7 +244,7 @@ def calculate_changes(table: pd.DataFrame, kind: str) -> pd.DataFrame:
     Weekly, monthly and year-to-date changes for every column in a table.
 
     kind="percent": for prices, change = (latest / earlier - 1) * 100, in %.
-    kind="points":  for yields and spreads, change = latest - earlier, in
+    kind="points":  for yields, change = latest - earlier, in
                     percentage points (e.g. 4.50% -> 4.75% is +0.25 pp).
 
     Each change compares the latest value with the last value on or before:
@@ -412,6 +402,8 @@ def load_saved_data(refresh: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
     if not prices.empty:
         prices = completed_days_only(prices)  # in case the file was saved mid-session
     fred = pd.read_csv(FRED_CSV, index_col="Date", parse_dates=True) if FRED_CSV.exists() else pd.DataFrame()
+    # Ignore series the site no longer uses, in case an older saved file has them.
+    fred = fred[[c for c in fred.columns if c in FRED_SERIES]]
     return prices, fred
 
 
@@ -447,7 +439,7 @@ def main() -> None:
         print("\n=== Price returns (%) ===")
         print(calculate_changes(prices, "percent").round(2).to_string())
     if not fred.empty:
-        print("\n=== Rate and spread changes (percentage points) ===")
+        print("\n=== Rate changes (percentage points) ===")
         print(calculate_changes(fred, "points").round(2).to_string())
 
 
