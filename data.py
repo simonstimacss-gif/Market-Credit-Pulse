@@ -99,6 +99,9 @@ FRED_SERIES = {
     "DGS10": "10-year Treasury yield",
     "T10Y2Y": "10-year minus 2-year Treasury spread",
     "DRTSCILM": "Banks tightening C&I loan standards, net % (quarterly)",
+    # Both monthly and public domain. Their gap is the site's corporate spread.
+    "HQMCB10YR": "10-year high-quality corporate bond yield (Treasury HQM curve, monthly average)",
+    "GS10": "10-year Treasury yield (monthly average)",
     "DFF": "Federal funds rate (effective)",
     "DFEDTARU": "Fed funds target range, upper limit",
     "DFEDTARL": "Fed funds target range, lower limit",
@@ -179,6 +182,17 @@ def rates_asof(fred: pd.DataFrame) -> str:
     """'Treasury yields as of December 11'."""
     d = series_date(fred, ["DGS2", "DGS10"])
     return f"Treasury yields as of {d:%B} {d.day}" if d is not None else "Treasury yield date unavailable"
+
+
+def corporate_spread(fred: pd.DataFrame) -> pd.Series:
+    """
+    Extra yield on 10-year corporate bonds rated A or better over the 10-year
+    Treasury, in percentage points, by month. Calculated from the U.S.
+    Treasury's own corporate bond curve, which is public domain.
+    """
+    if "HQMCB10YR" not in fred or "GS10" not in fred:
+        return pd.Series(dtype=float)
+    return (fred["HQMCB10YR"] - fred["GS10"]).dropna()
 
 
 def stock_date(prices: pd.DataFrame) -> pd.Timestamp:

@@ -90,6 +90,7 @@ whether a number really said what I wrote. Every figure on this site traces back
 | The Fed's target range for the fed funds rate (and the effective rate) | Federal Reserve, via FRED | Daily |
 | Fed meeting (FOMC) dates | Federal Reserve meeting calendar | Entered by hand |
 | Market odds of the next Fed move | CME FedWatch, as reported by Reuters | Entered by hand each week, with its date |
+| Corporate credit spread, bonds rated A or better | U.S. Treasury high-quality corporate bond curve and Federal Reserve 10-year Treasury yield, via FRED | Monthly averages; 10-year corporate spot rate minus 10-year Treasury yield |
 | Corporate credit spreads: investment grade, high yield, and by rating | ICE BofA indexes, on FRED | Linked only. ICE owns these numbers and doesn't allow them to be republished without written approval |
 | Bank lending standards | Federal Reserve Senior Loan Officer Survey, via FRED | Quarterly |
 | Inflation (consumer prices), in the commentary | U.S. Bureau of Labor Statistics CPI, via FRED, and news reports of each release (CNBC) | Monthly; 12-month rates use CPI that is not seasonally adjusted |

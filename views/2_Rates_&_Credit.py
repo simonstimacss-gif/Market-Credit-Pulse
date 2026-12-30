@@ -5,7 +5,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data import SPREAD_LINKS, calculate_changes, data_version, load_saved_data, rates_asof, series_date, stock_date
+from data import SPREAD_LINKS, calculate_changes, corporate_spread, data_version, load_saved_data, rates_asof, series_date, stock_date
 from style import (
     AMBER, CHART_CONFIG, CHART_LAYOUT, GREEN, GRID, INK, MUTED, NAVY, RED, RULE, SERIF,
     apply_style, explain, key_points_box, page_header, pct_cell, section,
@@ -275,24 +275,55 @@ st.markdown(
 news_section(["HYG", "JNK", "LQD", "BKLN", "TLT", "^TNX", "KRE"], "credit markets, interest rates and banks")
 
 # --------------------------------------------------------------------------
-# 2. Credit spreads: explained and linked. The ICE BofA indexes can't be
-#    republished without ICE's written approval, so no numbers are shown.
+# 2. Credit spreads. The chart is calculated from the Treasury's public-domain
+#    corporate bond curve. The ICE BofA indexes can't be republished without
+#    ICE's written approval, so those are linked, not shown.
 # --------------------------------------------------------------------------
 
 def fred_link(key: str, text: str) -> str:
     return f'<a href="{SPREAD_LINKS[key]}" target="_blank" rel="noopener">{text}</a>'
 
 
-section("Corporate credit spreads")
+section("Corporate credit spread, last 5 years")
+spread = corporate_spread(fred)
+if spread.empty:
+    st.info("Corporate spread data couldn't load just now.")
+else:
+    now, when = spread.iloc[-1], spread.index[-1]
+    text = f"<b>{now:.2f} pp in {when:%B %Y}</b>"
+    if len(spread) > 1:
+        step = now - spread.iloc[-2]
+        text += (f", unchanged from {spread.index[-2]:%B}" if abs(step) < 0.005 else
+                 f", {'wider' if step > 0 else 'narrower'} than {spread.index[-2]:%B}'s {spread.iloc[-2]:.2f} pp")
+    text += f". The average over the period shown is {spread.mean():.2f} pp."
+    st.markdown(f'<p style="font-size:1rem;margin:2px 0 6px 0">{text}</p>', unsafe_allow_html=True)
+    spread_chart = go.Figure(go.Scatter(
+        x=spread.index, y=spread.values, mode="lines", line=dict(color=NAVY, width=2),
+        hovertemplate="%{x|%B %Y}: %{y:.2f} pp<extra></extra>",
+    ))
+    spread_chart.update_layout(
+        **CHART_LAYOUT,
+        height=300,
+        showlegend=False,
+        hovermode="x",
+        xaxis=dict(showgrid=False, tickformat="%Y", nticks=6, fixedrange=True),
+        yaxis=dict(gridcolor=GRID, ticksuffix=" pp", rangemode="tozero", fixedrange=True, automargin=True),
+    )
+    st.plotly_chart(spread_chart, use_container_width=True, config=CHART_CONFIG)
+    explain(
+        "The extra yield on 10-year corporate bonds rated A or better over the 10-year Treasury, by monthly average. "
+        "It leaves out BBB and junk bonds, so it runs lower than a full investment-grade spread. "
+        "Calculated from U.S. Treasury and Federal Reserve data via FRED."
+    )
 st.markdown(
-    f'<p style="font-size:1rem;margin:2px 0 6px 0">See the latest numbers and charts on FRED: '
+    f'<p style="font-size:1rem;margin:14px 0 6px 0">For daily spreads that include BBB and junk bonds, see FRED: '
     f'{fred_link("IG", "investment-grade spread")} and {fred_link("HY", "high-yield spread")}.</p>',
     unsafe_allow_html=True,
 )
 explain(
     "A spread is the extra yield companies pay over Treasuries to borrow. "
     "When it widens, investors are demanding more pay for the risk of default. "
-    "These indexes belong to ICE, which doesn't allow other sites to republish them, so they are linked here."
+    "The FRED spreads linked above belong to ICE, which doesn't allow other sites to republish them."
 )
 
 # --------------------------------------------------------------------------
@@ -455,7 +486,7 @@ else:
 
 st.markdown(
     f'<p class="source-note">Source: Board of Governors of the Federal Reserve System (Treasury yields, '
-    f"fed funds target range, Senior Loan Officer Survey) and Federal Reserve Bank of St. Louis (yield curve), retrieved from FRED; Federal Reserve FOMC "
+    f"fed funds target range, Senior Loan Officer Survey) Federal Reserve Bank of St. Louis (yield curve) and U.S. Department of the Treasury (high-quality corporate bond yields), retrieved from FRED; Federal Reserve FOMC "
     f"meeting calendar; CME FedWatch odds as reported by Reuters; credit spreads are ICE BofA indexes, linked on FRED and not shown here; ETF prices from Yahoo Finance. Data as of "
     f"{series_date(fred, ['DGS2', 'DGS10']):%Y-%m-%d} for Treasury yields"
     + (f", {stock_date(prices):%Y-%m-%d} close for ETF prices" if not prices.empty else "")

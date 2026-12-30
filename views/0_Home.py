@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data import SPREAD_LINKS, calculate_changes, data_version, load_saved_data, rates_asof, stock_date
+from data import SPREAD_LINKS, calculate_changes, corporate_spread, data_version, load_saved_data, rates_asof, stock_date
 from style import CHART_CONFIG, CHART_LAYOUT, GREEN, MUTED, NAVY, RED, apply_style
 
 st.set_page_config(page_title="Market & Credit Pulse", layout="wide")
@@ -201,6 +201,7 @@ ROWS = [
     ("2-yr Treasury", ("f", "DGS2", "{:.2f}%", "pp")),
     ("10-yr Treasury", ("f", "DGS10", "{:.2f}%", "pp")),
     ("Credit spreads", None),
+    ("Rated A or better", "SPREAD"),
     ("Investment grade", ("link", "IG")),
     ("High yield", ("link", "HY")),
     ("CCC & lower", ("link", "CCC")),
@@ -213,6 +214,13 @@ rows_html = []
 for label, spec in ROWS:
     if spec is None:
         rows_html.append(f'<tr class="grp"><td colspan="3">{label}</td></tr>')
+        continue
+    if spec == "SPREAD":
+        # Monthly, so it shows its month instead of a weekly change.
+        spread = corporate_spread(fred)
+        if not spread.empty:
+            rows_html.append(f'<tr><td>{label}</td><td>{spread.iloc[-1]:.2f} pp</td>'
+                             f'<td class="flat">{spread.index[-1]:%b} avg</td></tr>')
         continue
     if spec == "FED":
         # The Fed sets a range and only moves it at meetings: show the range, no weekly change.
@@ -300,7 +308,7 @@ with side:
         '<div class="rule-head">Markets &nbsp;<span style="font-weight:400;color:#5b6573">1-week change</span></div>'
         f'<table class="mkt">{"".join(rows_html)}</table>'
         f'<div class="asof">Yields change in percentage points. Sources: Yahoo Finance (stocks, '
-        "commodities); FRED (Treasury yields, Fed funds target range from the Federal Reserve). Credit spreads are ICE BofA indexes, linked rather than shown. "
+        "commodities); FRED (Treasury yields, Fed funds target range from the Federal Reserve). The A-or-better spread is calculated from U.S. Treasury corporate bond yields via FRED; the other spreads are ICE BofA indexes, linked rather than shown. "
         f'Stocks as of the {week_end:%B} {week_end.day} close; '
         f'{rates_asof(fred)}.</div>',
         unsafe_allow_html=True,
