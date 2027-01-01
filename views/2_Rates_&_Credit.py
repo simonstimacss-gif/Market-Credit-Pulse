@@ -43,6 +43,8 @@ if fred.empty:
 
 fred_changes = calculate_changes(fred, "points")
 latest_date = fred[["DGS2", "DGS10"]].dropna(how="all").index.max()
+if pd.isna(latest_date):  # both yields missing: use the newest date of anything else
+    latest_date = fred.dropna(how="all").index.max()
 
 
 def series(name: str) -> pd.Series:
@@ -586,7 +588,7 @@ st.markdown(
     f'<p class="source-note">Source: Board of Governors of the Federal Reserve System (Treasury yields, '
     f"fed funds target range, Senior Loan Officer Survey) Federal Reserve Bank of St. Louis (yield curve) and U.S. Department of the Treasury (high-quality corporate bond yields), retrieved from FRED; Board of Governors (broad corporate spread: Favara, Gilchrist, Lewis and Zakrajšek, FEDS Notes, 2016, updated monthly); Federal Reserve Bank of New York (bond market stress); Federal Reserve FOMC "
     f"meeting calendar; CME FedWatch odds as reported by Reuters; credit spreads are ICE BofA indexes, linked on FRED and not shown here; ETF prices from Yahoo Finance. Data as of "
-    f"{series_date(fred, ['DGS2', 'DGS10']):%Y-%m-%d} for Treasury yields"
+    f"{latest_date:%Y-%m-%d} for Treasury yields"
     + (f", {stock_date(prices):%Y-%m-%d} close for ETF prices" if not prices.empty else "")
     + ". Weekly change is in percentage points (pp). Not investment advice.</p>",
     unsafe_allow_html=True,

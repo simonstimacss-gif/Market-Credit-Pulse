@@ -91,12 +91,15 @@ if prices.empty or fred.empty:
 
 
 def latest(table: pd.DataFrame, key: str):
-    return table.loc[key, "Latest"] if key in table.index else None
+    """The latest value, or None if it's missing."""
+    value = table.loc[key, "Latest"] if key in table.index else None
+    return None if value is None or pd.isna(value) else value
 
 
 def weekly(table: pd.DataFrame, key: str):
     col = [c for c in table.columns if c.startswith("Weekly")][0]
-    return table.loc[key, col] if key in table.index else None
+    value = table.loc[key, col] if key in table.index else None
+    return None if value is None or pd.isna(value) else value
 
 
 def pct_word(value: float) -> str:
@@ -144,10 +147,23 @@ st.markdown(
 # Lead story (left) and market table (right)
 # --------------------------------------------------------------------------
 
-stock_verb = "rise" if sp_w >= 0 else "fall"
-headline = f"Stocks {stock_verb} {abs(sp_w):.1f}% as the 10-year yield {'rises' if ten_w >= 0 else 'falls'} to {ten:.2f}%"
-if abs(ten_w) < 0.005:
-    headline = f"Stocks {stock_verb} {abs(sp_w):.1f}% as the 10-year yield holds at {ten:.2f}%"
+# Any number can be missing if a source was down, so each sentence is only
+# written when its numbers are there.
+stock_part = None if sp_w is None else f"Stocks {'rise' if sp_w >= 0 else 'fall'} {abs(sp_w):.1f}%"
+if ten is None:
+    ten_part = None
+elif ten_w is None or abs(ten_w) < 0.005:
+    ten_part = f"the 10-year yield holds at {ten:.2f}%" if ten_w is not None else f"the 10-year yield stands at {ten:.2f}%"
+else:
+    ten_part = f"the 10-year yield {'rises' if ten_w >= 0 else 'falls'} to {ten:.2f}%"
+if stock_part and ten_part:
+    headline = f"{stock_part} as {ten_part}"
+elif stock_part:
+    headline = f"{stock_part} over the past week"
+elif ten_part:
+    headline = f"{ten_part[0].upper()}{ten_part[1:]}"
+else:
+    headline = "The past week in markets"
 
 
 def fund_move(name: str, move: float | None) -> str | None:
@@ -163,9 +179,11 @@ def sentence(bits: list) -> str:
 
 
 bond_funds = sentence([fund_move("high-yield bonds (HYG)", hyg_w), fund_move("investment-grade bonds (LQD)", lqd_w)])
-dek = bond_funds or f"The 2-year Treasury yield moved {two_w:+.2f} pp on the week."
+dek = bond_funds or ("" if two_w is None else f"The 2-year Treasury yield moved {two_w:+.2f} pp on the week.")
 
-stocks_p = f"<b>Stocks.</b> The S&amp;P 500 {pct_word(sp_w)} {abs(sp_w):.1f}% on the week."
+stocks_p = "<b>Stocks.</b>"
+if sp_w is not None:
+    stocks_p += f" The S&amp;P 500 {pct_word(sp_w)} {abs(sp_w):.1f}% on the week."
 if best and worst:
     stocks_p += (
         f" {best} held up best ({sector_moves[best]:+.1f}%), and {worst} was the weakest sector "
@@ -174,14 +192,19 @@ if best and worst:
 fed_sentence = ""
 if fed_hi is not None and fed_lo is not None:
     fed_sentence = f" The Fed's target range for its policy rate is {fed_lo:.2f}% to {fed_hi:.2f}%."
-rates_p = (
-    f"<b>Rates.</b>{fed_sentence} The 2-year yield moved {two_w:+.2f} pp and the 10-year {ten_w:+.2f} pp. "
-    + (
-        f"The curve (10-year minus 2-year) is {curve:+.2f} pp, still upward sloping after the 2022–24 inversion."
+rates_p = f"<b>Rates.</b>{fed_sentence}"
+if two_w is not None and ten_w is not None:
+    rates_p += f" The 2-year yield moved {two_w:+.2f} pp and the 10-year {ten_w:+.2f} pp."
+elif two_w is not None:
+    rates_p += f" The 2-year yield moved {two_w:+.2f} pp."
+elif ten_w is not None:
+    rates_p += f" The 10-year yield moved {ten_w:+.2f} pp."
+if curve is not None:
+    rates_p += (
+        f" The curve (10-year minus 2-year) is {curve:+.2f} pp, still upward sloping after the 2022–24 inversion."
         if curve >= 0
-        else f"The curve is inverted at {curve:+.2f} pp."
+        else f" The curve is inverted at {curve:+.2f} pp."
     )
-)
 credit_p = (
     f"<b>Credit.</b> {bond_funds} {sentence([fund_move('regional bank stocks (KRE)', kre_w)])} "
     "A credit spread is the extra yield companies pay over Treasuries to borrow; see the latest for "
@@ -362,7 +385,7 @@ eq_fig = mini_layout(go.Figure(go.Bar(
 eq_fig.update_xaxes(ticksuffix="%", showgrid=True, gridcolor=RULE, zeroline=True, zerolinecolor=INK, zerolinewidth=1)
 n_down = sum(1 for v in sector_moves.values() if v < 0)
 n_sec = len(sector_moves)
-eq_point = (
+eq_point = "Sector moves couldn't load just now." if not sector_moves else (
     (f"Every sector fell over the past week. " if n_down == n_sec else f"{n_down} of {n_sec} sectors fell over the past week. ")
     + f"{worst} was hit hardest ({sector_moves[worst]:+.1f}%), and {best} "
     + ("fell the least" if sector_moves[best] < 0 else "did best")
@@ -384,10 +407,10 @@ rc_fig = mini_layout(rc_fig, height=210, showlegend=True, hovermode="x unified",
                      legend=dict(orientation="h", x=0, y=1.14, font=dict(size=10), bgcolor="rgba(0,0,0,0)"))
 rc_fig.update_xaxes(tickformat="%b", linecolor=INK)
 rc_fig.update_yaxes(ticksuffix="%", tickformat=".1f")
-rc_point = (
-    f"The 10-year Treasury yields {ten:.2f}%, {abs(curve):.2f} pp {'above' if curve >= 0 else 'below'} the 2-year. "
-    + bond_funds
-)
+rc_point = bond_funds
+if ten is not None:
+    gap = "" if curve is None else f", {abs(curve):.2f} pp {'above' if curve >= 0 else 'below'} the 2-year"
+    rc_point = f"The 10-year Treasury yields {ten:.2f}%{gap}. {bond_funds}"
 
 # Commentary: the week across asset classes, in one picture.
 ASSETS = [("S&P 500", "^GSPC"), ("Nasdaq", "^IXIC"), ("Small caps", "^RUT"), ("Oil", "CL=F"),
@@ -401,7 +424,9 @@ cm_fig = mini_layout(go.Figure(go.Bar(
 )), height=210)
 cm_fig.update_xaxes(ticksuffix="%", showgrid=True, gridcolor=RULE, zeroline=True, zerolinecolor=INK, zerolinewidth=1)
 up_assets = [n for n, v in asset_moves if v >= 0]
-if not up_assets:
+if not asset_moves:
+    cm_point = ""
+elif not up_assets:
     cm_point = "A risk-off week: none of the major assets finished higher. "
 elif len(up_assets) <= len(asset_moves) / 3:
     cm_point = f"A risk-off week: only {' and '.join(up_assets)} finished higher. "

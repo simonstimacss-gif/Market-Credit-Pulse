@@ -306,7 +306,7 @@ def market_read() -> tuple[str, str] | None:
     day = _day_change("^GSPC")
     if day is not None:
         score += 1 if day > 0.5 else (-1 if day < -0.5 else 0)
-    week = changes.loc["^GSPC", "Weekly (%)"]
+    week = changes.loc["^GSPC", "Weekly (%)"]  # safe: the S&P 500 has 50+ closes here
     if not pd.isna(week):
         score += 1 if week > 1 else (-1 if week < -1 else 0)
     score += 1 if spx.iloc[-1] > spx.iloc[-50:].mean() else -1

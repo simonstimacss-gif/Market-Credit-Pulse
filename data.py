@@ -135,6 +135,33 @@ def get_fred_api_key() -> str | None:
 # Downloading
 # --------------------------------------------------------------------------
 
+def _with_retries(fetch, waits: tuple[float, ...] = (1, 3)):
+    """Call fetch(), trying again after short waits. Sources sometimes refuse one request in a burst."""
+    for wait in waits:
+        try:
+            return fetch()
+        except Exception:
+            time.sleep(wait)
+    return fetch()
+
+
+def keep_last_good(new: pd.DataFrame, path: Path, expected) -> pd.DataFrame:
+    """
+    Fill any expected column missing from a new download with the copy saved
+    last time, so one failed request never makes a number vanish from the site.
+    """
+    missing = [c for c in expected if c not in new.columns]
+    if new.empty or not missing or not path.exists():
+        return new
+    old = pd.read_csv(path, index_col="Date", parse_dates=True)
+    kept = old[[c for c in missing if c in old.columns]].dropna(how="all")
+    if kept.empty:
+        return new
+    table = new.join(kept, how="outer").sort_index()
+    table.index.name = "Date"
+    return table
+
+
 def download_prices(tickers: list[str], years: int = YEARS_OF_HISTORY) -> tuple[pd.DataFrame, list[str]]:
     """
     Download daily closing prices for each ticker, one at a time, so one bad
@@ -145,9 +172,13 @@ def download_prices(tickers: list[str], years: int = YEARS_OF_HISTORY) -> tuple[
     failed = []
     for ticker in tickers:
         try:
-            history = yf.download(ticker, start=start, progress=False, auto_adjust=True)
-            if history is None or history.empty:
-                raise ValueError("no data returned")
+            def fetch():
+                history = yf.download(ticker, start=start, progress=False, auto_adjust=True)
+                if history is None or history.empty:
+                    raise ValueError("no data returned")
+                return history
+
+            history = _with_retries(fetch)
             close = history["Close"]
             if isinstance(close, pd.DataFrame):  # newer yfinance returns one column per ticker
                 close = close.iloc[:, 0]
@@ -247,7 +278,7 @@ def corporate_spread(fred: pd.DataFrame) -> pd.Series:
 
 def stock_date(prices: pd.DataFrame) -> pd.Timestamp:
     """The date of the S&P 500's last completed close: the as-of date for stocks."""
-    if "^GSPC" in prices:
+    if "^GSPC" in prices and prices["^GSPC"].notna().any():
         return prices["^GSPC"].dropna().index.max()
     return prices.dropna(how="all").index.max()
 
@@ -278,9 +309,13 @@ def download_fred(series_ids: list[str], api_key: str | None, years: int = YEARS
     failed = []
     for series_id in series_ids:
         try:
-            series = fred.get_series(series_id, observation_start=start).dropna()
-            if series.empty:
-                raise ValueError("no data returned")
+            def fetch():
+                series = fred.get_series(series_id, observation_start=start).dropna()
+                if series.empty:
+                    raise ValueError("no data returned")
+                return series
+
+            series = _with_retries(fetch)
             columns[series_id] = series
         except Exception as error:
             message = str(error).replace(api_key, "***")  # never print the key
@@ -366,12 +401,16 @@ def download_all() -> tuple[pd.DataFrame, list[str], pd.DataFrame, list[str]]:
     and then swapped in, so a page never reads a half-written file. A failed
     download never replaces good saved data with an empty table.
     """
+    global _incomplete
     DATA_DIR.mkdir(exist_ok=True)
     prices, failed_prices = download_prices(list(TICKERS))
+    prices = keep_last_good(prices, PRICES_CSV, TICKERS)
     if not prices.empty:
         prices.to_csv(PRICES_CSV.with_suffix(".tmp"))
         os.replace(PRICES_CSV.with_suffix(".tmp"), PRICES_CSV)
     fred, failed_fred = download_fred(list(FRED_SERIES), get_fred_api_key())
+    _incomplete = bool(failed_prices or failed_fred)  # try again in 30 minutes, not 6 hours
+    fred = keep_last_good(fred, FRED_CSV, FRED_SERIES)
     if not fred.empty:
         fred.to_csv(FRED_CSV.with_suffix(".tmp"))
         os.replace(FRED_CSV.with_suffix(".tmp"), FRED_CSV)
@@ -385,6 +424,7 @@ def download_all() -> tuple[pd.DataFrame, list[str], pd.DataFrame, list[str]]:
 
 _download_lock = threading.Lock()
 _last_attempt = 0.0
+_incomplete = False  # did the last download miss a ticker or series?
 
 
 def _hours_old(path: Path) -> float:
@@ -427,6 +467,7 @@ def ensure_fresh_data() -> None:
     """
     Make sure the saved data exists and is recent.
 
+    - Last download missed something: try again in the background.
     - No saved files (a fresh server): download now, so the page has data.
     - Files older than REFRESH_AFTER_HOURS, or saved before the latest
       weekday 4:30pm New York time (so the new close is missing): refresh in
@@ -445,7 +486,7 @@ def ensure_fresh_data() -> None:
         return
     files = [f for f in (PRICES_CSV, FRED_CSV) if f.exists()]
     missed_close = PRICES_CSV.stat().st_mtime < last_after_close_mark().timestamp()
-    stale = len(files) < 2 or missed_close or max(_hours_old(f) for f in files) > REFRESH_AFTER_HOURS
+    stale = _incomplete or len(files) < 2 or missed_close or max(_hours_old(f) for f in files) > REFRESH_AFTER_HOURS
     if stale and time.time() - _last_attempt > 30 * 60:
         threading.Thread(target=_download_if_due, daemon=True).start()
 
@@ -473,6 +514,12 @@ def load_saved_data(refresh: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
     fred = pd.read_csv(FRED_CSV, index_col="Date", parse_dates=True) if FRED_CSV.exists() else pd.DataFrame()
     # Ignore series the site no longer uses, in case an older saved file has them.
     fred = fred[[c for c in fred.columns if c in FRED_SERIES]]
+    # Every expected column always exists, empty if it never downloaded, so a
+    # page can look any of them up without crashing.
+    if not prices.empty:
+        prices = prices.reindex(columns=list(TICKERS))
+    if not fred.empty:
+        fred = fred.reindex(columns=list(FRED_SERIES))
     return prices, fred
 
 
