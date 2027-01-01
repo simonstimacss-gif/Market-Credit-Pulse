@@ -130,6 +130,7 @@ whether a number really said what I wrote. Every figure on this site traces back
 - **Sector news and summaries** refresh once a day. Each article is summarized by Claude Haiku from its
   text, for college students, only once, and AI use is capped at 10 cents a day. If the cap is hit,
   the site shows Yahoo's own blurbs instead.
+- **If a source is down**, the site keeps the last number it downloaded and tries again about 30 minutes later.
 - **Dates.** Stocks are dated by the S&P 500's last completed close. Before the 4pm ET close, the site
   shows the previous day's close, never a half-finished day. Treasury yields
   carry their own date, from their last reading, because FRED data often runs a day or more
